@@ -8,6 +8,9 @@ except ImportError:  # keep tests runnable without Streamlit installed
     sys.modules["streamlit"] = types.ModuleType("streamlit")
 
 from agents import LiquidityAgent, SkepticAgent
+from unittest import mock
+
+import nexus_engine
 from nexus_engine import b58encode
 
 ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
@@ -109,6 +112,34 @@ def test_flagged_warnings_are_distinguishable():
         "security": {"mint_info": {"ok": True}},
     })
     assert len(set(report["warnings"])) == 2, report["warnings"]
+
+
+def test_largest_share_ignores_flagged_pools():
+    pools = [
+        pool("clean_big", 3_000_000, 50_000, 200_000),
+        pool("clean_small", 1_000_000, 20_000, 80_000),
+        pool("ghost", 900_000_000, 0, 1_000),
+    ]
+    liquidity = LiquidityAgent().run({"pools": pools})
+    assert round(liquidity["largest_pool_share_percent"], 1) == 75.0, liquidity
+
+
+def test_pools_by_volume_sets_token_match():
+    mint = "MINTaddr"
+    payload = {"data": [
+        {"attributes": {"name": "A / B", "address": "p1"},
+         "relationships": {"base_token": {"data": {"id": f"solana_{mint}"}},
+                           "quote_token": {"data": {"id": "solana_USDC"}}}},
+        {"attributes": {"name": "C / D", "address": "p2"},
+         "relationships": {"base_token": {"data": {"id": "solana_C"}},
+                           "quote_token": {"data": {"id": "solana_D"}}}},
+    ]}
+    response = mock.Mock(status_code=200)
+    response.json.return_value = payload
+    with mock.patch.object(nexus_engine.requests, "get", return_value=response) as get:
+        pools = nexus_engine.fetch_pools_by_volume(mint, "key")
+    assert get.call_args.kwargs["params"]["sort"] == "h24_volume_usd_desc"
+    assert [p["token_match"] for p in pools] == [True, False], pools
 
 
 if __name__ == "__main__":
