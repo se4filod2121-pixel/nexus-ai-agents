@@ -136,6 +136,17 @@ class LiquidityAgent:
     def run(self, data):
         return self.analyze(data)
 
+# Stablecoins whose issuer keeps mint and freeze authority on purpose (to
+# issue/redeem and to comply with legal orders). Matched by exact mint
+# address only, so a copycat token with the same name or symbol is not
+# treated as the real one.
+ISSUER_STABLECOINS = {
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": ("USDC", "Circle"),
+    "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": ("USDT", "Tether"),
+    "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": ("PYUSD", "Paxos"),
+}
+
+
 class SecurityAgent:
     name = "Security Agent"
 
@@ -143,6 +154,8 @@ class SecurityAgent:
         token = data.get("token", {})
         pools = data.get("pools", [])
         mint = data.get("mint_info", {})
+        address = data.get("mint") or token.get("address")
+        issuer = ISSUER_STABLECOINS.get(address)
 
         checks = {
             "name_available": bool(token.get("name")),
@@ -168,12 +181,27 @@ class SecurityAgent:
                 risk_flags.append("Mint hesabı başlatılmış görünmüyor.")
 
             if mint.get("mint_authority") or mint.get("freeze_authority"):
-                assessment = "REVIEW REQUIRED"
+                assessment = (
+                    "ISSUER-CONTROLLED STABLECOIN" if issuer
+                    else "REVIEW REQUIRED"
+                )
             else:
                 assessment = "NO ACTIVE MINT/FREEZE AUTHORITY"
 
+        context = None
+        if issuer:
+            symbol, company = issuer
+            context = (
+                f"{symbol}, {company} tarafından çıkarılan bilinen bir stablecoin "
+                "(mint adresiyle eşleşti). Mint ve freeze authority'nin aktif olması "
+                "bu tür tokenlarda beklenen bir durumdur: ihraççı token basar/yakar "
+                "ve yasal talepler için hesap dondurabilir."
+            )
+
         return {
             "agent": self.name,
+            "issuer_stablecoin": issuer,
+            "context": context,
             "checks": checks,
             "mint_info": mint,
             "risk_flags": risk_flags,
@@ -189,6 +217,7 @@ class SkepticAgent:
         warnings = []
         evidence_gaps = []
         cross_checks = []
+        notes = []
 
         research = reports.get("research", {}).get("findings", {})
         liquidity = reports.get("liquidity", {})
@@ -244,10 +273,22 @@ class SkepticAgent:
         if not mint.get("ok"):
             evidence_gaps.append("Solana mint yetki verisi doğrulanamadı.")
         else:
-            if mint.get("mint_authority"):
-                warnings.append("Mint authority aktif.")
-            if mint.get("freeze_authority"):
-                warnings.append("Freeze authority aktif.")
+            issuer = security.get("issuer_stablecoin")
+            active = [
+                label for label, key in (
+                    ("Mint authority", "mint_authority"),
+                    ("Freeze authority", "freeze_authority"),
+                )
+                if mint.get(key)
+            ]
+            if issuer and active:
+                notes.append(
+                    f"{' ve '.join(active)} aktif; {issuer[0]} için beklenen durum "
+                    f"({issuer[1]} kontrolünde)."
+                )
+            else:
+                for label in active:
+                    warnings.append(f"{label} aktif.")
 
             token_decimals = research.get("decimals")
             chain_decimals = mint.get("decimals")
@@ -272,6 +313,7 @@ class SkepticAgent:
             "warnings": warnings,
             "evidence_gaps": evidence_gaps,
             "cross_checks": cross_checks,
+            "notes": notes,
             "principle": "Sorun tespit edilmemesi güvenliğin kanıtı değildir."
         }
 
@@ -286,6 +328,9 @@ class AuditorAgent:
             "network": "Solana",
             "checked_at": datetime.now().astimezone().strftime("%d.%m.%Y %H:%M:%S %Z"),
             "agents_reviewed_count": len(reports),
+            "agents_reviewed": [
+                report.get("agent", key) for key, report in reports.items()
+            ],
             "evidence_policy": "Claims must be supported by returned data.",
         }
 

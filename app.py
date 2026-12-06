@@ -126,6 +126,17 @@ def money_short(value):
             return f"${amount / limit:,.2f}{suffix}"
     return money(amount)
 
+DEX_NAMES = {
+    "raydium": "Raydium", "raydium-clmm": "Raydium CLMM", "raydium-cp": "Raydium CPMM",
+    "orca": "Orca", "meteora": "Meteora", "meteora-dlmm": "Meteora DLMM",
+    "pumpswap": "PumpSwap", "phoenix": "Phoenix", "lifinity": "Lifinity",
+}
+
+def dex_label(dex_id):
+    if not dex_id:
+        return None
+    return DEX_NAMES.get(dex_id, dex_id.replace("-", " ").title())
+
 def show_list(title, values):
     st.markdown(f"#### {title}")
     if not values:
@@ -180,7 +191,8 @@ if submitted:
             reports = manager.investigate({
                 "token": result.get("token", {}),
                 "pools": verified_pools,
-                "mint_info": mint_info
+                "mint_info": mint_info,
+                "mint": mint.strip()
             })
 
             st.session_state["nexus_result"] = result
@@ -267,6 +279,8 @@ with left.container(border=True):
     st.write(pick(security, "assessment", "status") or "Değerlendirme raporu")
     st.write("Mint authority:", "Mevcut" if mint_info.get("mint_authority") else ("Devre dışı" if mint_info.get("ok") else "Bilinmiyor"))
     st.write("Freeze authority:", "Mevcut" if mint_info.get("freeze_authority") else ("Devre dışı" if mint_info.get("ok") else "Bilinmiyor"))
+    if security.get("context"):
+        st.info(security["context"])
     st.caption("Bu kontroller tam bir akıllı sözleşme denetimi değildir.")
 
 with right.container(border=True):
@@ -274,6 +288,8 @@ with right.container(border=True):
     st.write(pick(skeptic, "status", "assessment") or "Kanıt değerlendirmesi")
     show_list("Warnings", skeptic.get("warnings", []))
     show_list("Evidence Gaps", skeptic.get("evidence_gaps", []))
+    if skeptic.get("notes"):
+        show_list("Notes", skeptic["notes"])
 
 st.markdown("### 💧 Verified Liquidity")
 l1, l2, l3, l4 = st.columns(4)
@@ -308,8 +324,19 @@ if liquidity.get("flagged_pools"):
     )
 
 for index, pool in enumerate(liquidity.get("pools", []), 1):
-    with st.expander(f"Pool {index} — {pool.get('name', 'Pool')}"):
+    pool_volume = pool.get("volume_usd")
+    pool_volume = pool_volume.get("h24") if isinstance(pool_volume, dict) else None
+    dex = dex_label(pool.get("dex"))
+    title = f"Pool {index} — {pool.get('name', 'Pool')}"
+    if dex:
+        title += f" · {dex}"
+    if pool_volume is not None:
+        title += f" · Vol {money_short(pool_volume)}"
+    with st.expander(title):
         st.write("Adres:", pool.get("address", "Bilinmiyor"))
+        if dex:
+            st.write("DEX:", dex)
+        st.write("24s hacim:", money(pool_volume))
         st.write("Rezerv:", money((pool.get("reserve_in_usd") or pool.get("reserve_usd"))))
         st.write("Token eşleşmesi:", "Doğrulandı")
 
@@ -320,7 +347,12 @@ with a1:
     st.write("Network:", auditor.get("network", "Solana"))
 with a2:
     st.write("Checked at:", auditor.get("checked_at", "Zaman bilgisi yok"))
-    st.write("Reports reviewed:", auditor.get("agents_reviewed_count", "—"))
+    reviewed = auditor.get("agents_reviewed") or []
+    st.write(
+        "Agent reports reviewed:",
+        f"{len(reviewed)} ({', '.join(name.replace(' Agent', '') for name in reviewed)})"
+        if reviewed else auditor.get("agents_reviewed_count", "—")
+    )
 
 st.caption("Data by CoinGecko API (Onchain) · Solana RPC for mint authorities")
 

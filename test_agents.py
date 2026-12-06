@@ -7,7 +7,7 @@ try:
 except ImportError:  # keep tests runnable without Streamlit installed
     sys.modules["streamlit"] = types.ModuleType("streamlit")
 
-from agents import LiquidityAgent, SkepticAgent
+from agents import LiquidityAgent, SecurityAgent, SkepticAgent
 from unittest import mock
 
 import nexus_engine
@@ -140,6 +140,35 @@ def test_pools_by_volume_sets_token_match():
         pools = nexus_engine.fetch_pools_by_volume(mint, "key")
     assert get.call_args.kwargs["params"]["sort"] == "h24_volume_usd_desc"
     assert [p["token_match"] for p in pools] == [True, False], pools
+
+
+def _authority_reports(mint_address, symbol):
+    mint_info = {"ok": True, "mint_authority": "A", "freeze_authority": "B",
+                 "initialized": True}
+    data = {"mint": mint_address, "token": {"symbol": symbol}, "mint_info": mint_info}
+    security = SecurityAgent().run(data)
+    skeptic = SkepticAgent().run({
+        "research": {"findings": {"price_usd": 1, "market_cap_usd": 1}},
+        "liquidity": {"pools": []},
+        "security": security,
+    })
+    return security, skeptic
+
+
+def test_known_stablecoin_authority_is_context_not_warning():
+    security, skeptic = _authority_reports(
+        "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "USDC")
+    assert security["assessment"] == "ISSUER-CONTROLLED STABLECOIN"
+    assert security["context"]
+    assert not any("authority" in w for w in skeptic["warnings"]), skeptic
+    assert skeptic["notes"], skeptic
+
+
+def test_copycat_symbol_still_warns():
+    security, skeptic = _authority_reports("FakeMint1111111111111111111111111", "USDC")
+    assert security["assessment"] == "REVIEW REQUIRED"
+    assert "Mint authority aktif." in skeptic["warnings"]
+    assert skeptic["status"] == "REVIEW REQUIRED"
 
 
 if __name__ == "__main__":
