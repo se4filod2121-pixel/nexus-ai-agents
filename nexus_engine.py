@@ -4,6 +4,20 @@ import streamlit as st
 
 BASE_URL = "https://pro-api.coingecko.com/api/v3"
 
+_B58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def b58encode(data: bytes) -> str:
+    """Base58 encoding without an extra dependency."""
+    number = int.from_bytes(data, "big")
+    encoded = ""
+    while number > 0:
+        number, remainder = divmod(number, 58)
+        encoded = _B58_ALPHABET[remainder] + encoded
+    leading_zeros = len(data) - len(data.lstrip(b"\x00"))
+    return "1" * leading_zeros + encoded
+
+
 def get_api_key():
     key = os.getenv("COINGECKO_API_KEY", "").strip()
     if not key:
@@ -92,8 +106,7 @@ def fetch_solana_mint_info(mint):
             if option == 0:
                 return None
             if option == 1:
-                import base58
-                return base58.b58encode(raw[offset + 4:offset + 36]).decode()
+                return b58encode(raw[offset + 4:offset + 36])
             return "Bilinmeyen"
 
         return {
@@ -110,72 +123,6 @@ def fetch_solana_mint_info(mint):
         return {"ok": False, "error": str(error)}
 
 
-
-def verify_pool_membership(mint, pools):
-    key = get_api_key()
-    if not key:
-        return pools
-
-    verified = []
-
-    for pool in pools:
-        item = dict(pool)
-        pool_address = item.get("address")
-
-        if not pool_address:
-            item["token_match"] = None
-            verified.append(item)
-            continue
-
-        try:
-            response = requests.get(
-                f"{BASE_URL}/onchain/networks/solana/pools/{pool_address}",
-                headers={"x-cg-pro-api-key": key},
-                params={
-                    "include": "base_token,quote_token",
-                    "include_composition": "true"
-                },
-                timeout=20
-            )
-            response.raise_for_status()
-            payload = response.json()
-
-            pool_data = payload.get("data", {})
-            attributes = pool_data.get("attributes", {})
-
-            for field in (
-                "reserve_in_usd",
-                "base_token_liquidity_usd",
-                "quote_token_liquidity_usd",
-                "base_token_balance",
-                "quote_token_balance"
-            ):
-                item[field] = attributes.get(field)
-
-            relationships = pool_data.get("relationships", {})
-            token_ids = set()
-
-            for side in ("base_token", "quote_token"):
-                relation = relationships.get(side, {}).get("data")
-                if relation and relation.get("id"):
-                    token_ids.add(relation["id"].split("_")[-1])
-
-            for token in payload.get("included", []):
-                if token.get("type") == "token":
-                    address = token.get("attributes", {}).get("address")
-                    if address:
-                        token_ids.add(address)
-
-            item["token_match"] = True if mint in token_ids else (
-                False if len(token_ids) >= 2 else None
-            )
-
-        except Exception:
-            item["token_match"] = None
-
-        verified.append(item)
-
-    return verified
 
 def verify_pool_membership(mint, pools):
     key = get_api_key()

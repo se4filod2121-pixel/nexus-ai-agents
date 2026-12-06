@@ -1,6 +1,11 @@
 from datetime import datetime, timezone
 
 
+def short_address(address):
+    address = str(address or "unknown")
+    return address if len(address) <= 12 else f"{address[:6]}…{address[-4:]}"
+
+
 class ResearchAgent:
     name = "Research Agent"
 
@@ -11,6 +16,12 @@ class ResearchAgent:
         except (TypeError, ValueError):
             return None
 
+    @classmethod
+    def volume_24h(cls, value):
+        if isinstance(value, dict):
+            return cls.to_number(value.get("h24"))
+        return cls.to_number(value)
+
     def run(self, data):
         token = data.get("token", {})
         fields = {
@@ -20,6 +31,7 @@ class ResearchAgent:
             "market_cap_usd": self.to_number(token.get("market_cap_usd")),
             "fdv_usd": self.to_number(token.get("fdv_usd")),
             "volume_usd": self.to_number(token.get("volume_usd")),
+            "volume_24h_usd": self.volume_24h(token.get("volume_usd")),
             "address": token.get("address"),
             "decimals": token.get("decimals"),
         }
@@ -35,6 +47,28 @@ class LiquidityAgent:
         except (TypeError, ValueError):
             return 0.0
 
+    # Heuristic thresholds (not proof of manipulation, only reasons to look closer).
+    RESERVE_TO_VOLUME_LIMIT = 100
+
+    def pool_flags(self, pool):
+        reasons = []
+        reserve = self.to_number(pool.get("reserve_in_usd") or pool.get("reserve_usd"))
+        vol = pool.get("volume_usd")
+        if not isinstance(vol, dict):
+            return reasons
+        h6 = self.to_number(vol.get("h6"))
+        h24 = self.to_number(vol.get("h24"))
+        if h24 > 0 and h6 == 0:
+            reasons.append("No trading volume in the last 6 hours.")
+        if reserve > 0 and h24 > 0 and reserve / h24 > self.RESERVE_TO_VOLUME_LIMIT:
+            reasons.append(
+                f"Reported reserve is {reserve / h24:,.0f}x the 24h volume; "
+                "the reserve figure may be unreliable."
+            )
+        if reserve > 0 and h24 == 0:
+            reasons.append("Reserve reported but no 24h volume.")
+        return reasons
+
     def analyze(self, data):
         pools = data.get("pools", [])
         verified = [
@@ -48,13 +82,28 @@ class LiquidityAgent:
             if (pool.get("reserve_in_usd") or pool.get("reserve_usd")) is not None
         ]
 
-        volumes = [
-            self.to_number(
-                (pool.get("volume_usd") or {}).get("h24") or pool.get("volume_24h_usd")
-            )
+        volumes = []
+        for pool in verified:
+            vol = pool.get("volume_usd")
+            raw = vol.get("h24") if isinstance(vol, dict) else pool.get("volume_24h_usd")
+            if raw is not None:
+                volumes.append(self.to_number(raw))
+
+        flagged = []
+        for pool in verified:
+            reasons = self.pool_flags(pool)
+            if reasons:
+                flagged.append({
+                    "address": pool.get("address"),
+                    "name": pool.get("name"),
+                    "reasons": reasons,
+                })
+        flagged_addresses = {item["address"] for item in flagged}
+        clean_reserves = [
+            self.to_number(pool.get("reserve_in_usd") or pool.get("reserve_usd"))
             for pool in verified
-            if isinstance(pool.get("volume_usd"), dict)
-            and (pool.get("volume_usd") or {}).get("h24") or pool.get("volume_24h_usd") is not None
+            if pool.get("address") not in flagged_addresses
+            and (pool.get("reserve_in_usd") or pool.get("reserve_usd")) is not None
         ]
 
         total_reserve = sum(reserves)
@@ -71,6 +120,8 @@ class LiquidityAgent:
             "pool_count": len(verified),
             "unverified_pool_count": len(pools) - len(verified),
             "total_reported_reserve_usd": total_reserve if reserves else None,
+            "reserve_excluding_flagged_usd": sum(clean_reserves) if clean_reserves else None,
+            "flagged_pools": flagged,
             "total_volume_24h_usd": sum(volumes) if volumes else None,
             "largest_pool_share_percent": concentration,
             "pools": verified,
@@ -148,18 +199,32 @@ class SkepticAgent:
         if research.get("market_cap_usd") is None:
             evidence_gaps.append("Piyasa değeri mevcut değil.")
 
-        pools = liquidity.get("findings", [])
+        pools = liquidity.get("pools", [])
+        unverified = liquidity.get("unverified_pool_count", 0)
         matched_pools = [
             pool for pool in pools
             if pool.get("token_match") is True
         ]
-        reserves = [
-            (pool.get("reserve_in_usd") or pool.get("reserve_usd"))
-            for pool in matched_pools
-            if isinstance((pool.get("reserve_in_usd") or pool.get("reserve_usd")), (int, float))
-        ]
+        for item in liquidity.get("flagged_pools", []):
+            warnings.append(
+                f"Pool {str(item.get('name'))[:30]} ({short_address(item.get('address'))}) flagged: "
+                + " ".join(item.get("reasons", []))
+            )
+        reserves = []
+        for pool in matched_pools:
+            raw = pool.get("reserve_in_usd") or pool.get("reserve_usd")
+            try:
+                # CoinGecko returns numeric fields as strings
+                reserves.append(float(raw))
+            except (TypeError, ValueError):
+                pass
 
-        if not pools:
+        if not pools and unverified:
+            evidence_gaps.append(
+                f"İncelenen tokenı içerdiği doğrulanmış havuz bulunamadı "
+                f"({unverified} havuz doğrulanamadı)."
+            )
+        elif not pools:
             evidence_gaps.append("Likidite havuzu verisi bulunamadı.")
         elif not matched_pools:
             evidence_gaps.append(
