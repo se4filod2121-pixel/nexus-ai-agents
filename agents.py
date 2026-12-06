@@ -282,7 +282,7 @@ class AuditorAgent:
             "agent": self.name,
             "source": "CoinGecko Onchain API",
             "network": "Solana",
-            "checked_at": datetime.now().astimezone().strftime("%d.%m.%Y %H:%M:%S"),
+            "checked_at": datetime.now().astimezone().strftime("%d.%m.%Y %H:%M:%S %Z"),
             "agents_reviewed_count": len(reports),
             "evidence_policy": "Claims must be supported by returned data.",
         }

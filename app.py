@@ -115,6 +115,17 @@ def money(value):
     except (TypeError, ValueError):
         return "Veri yok"
 
+def money_short(value):
+    """Compact dollar amount for metric cards, so it fits on narrow screens."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return "Veri yok"
+    for limit, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if abs(amount) >= limit:
+            return f"${amount / limit:,.2f}{suffix}"
+    return money(amount)
+
 def show_list(title, values):
     st.markdown(f"#### {title}")
     if not values:
@@ -241,40 +252,37 @@ price = pick(research, "price_usd", "price") or pick(token, "price_usd")
 market_cap = pick(research, "market_cap_usd", "market_cap") or pick(token, "market_cap_usd")
 volume = pick(research.get("findings", {}), "volume_24h_usd")
 
+st.markdown(f"**{escape(str(name))}** ({escape(str(symbol).upper())})")
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("TOKEN", f"{name} ({str(symbol).upper()})")
+c1.metric("TOKEN", str(symbol).upper(), help=str(name))
 c2.metric("PRICE", money(price))
-c3.metric("MARKET CAP", money(market_cap))
-c4.metric("24H VOLUME", money(volume))
+c3.metric("MARKET CAP", money_short(market_cap), help=money(market_cap))
+c4.metric("24H VOLUME", money_short(volume), help=money(volume))
 
 st.markdown("### 🛡️ Risk & Evidence")
 left, right = st.columns([1, 1])
 
-with left:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
+with left.container(border=True):
     st.markdown("#### Security Assessment")
     st.write(pick(security, "assessment", "status") or "Değerlendirme raporu")
     st.write("Mint authority:", "Mevcut" if mint_info.get("mint_authority") else ("Devre dışı" if mint_info.get("ok") else "Bilinmiyor"))
     st.write("Freeze authority:", "Mevcut" if mint_info.get("freeze_authority") else ("Devre dışı" if mint_info.get("ok") else "Bilinmiyor"))
     st.caption("Bu kontroller tam bir akıllı sözleşme denetimi değildir.")
-    st.markdown('</div>', unsafe_allow_html=True)
 
-with right:
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
+with right.container(border=True):
     st.markdown("#### Skeptic Agent — Findings")
     st.write(pick(skeptic, "status", "assessment") or "Kanıt değerlendirmesi")
     show_list("Warnings", skeptic.get("warnings", []))
     show_list("Evidence Gaps", skeptic.get("evidence_gaps", []))
-    st.markdown('</div>', unsafe_allow_html=True)
 
 st.markdown("### 💧 Verified Liquidity")
 l1, l2, l3, l4 = st.columns(4)
 l1.metric("Verified Pools", liquidity.get("verified_pool_count", 0))
 if liquidity.get("flagged_pools"):
-    l2.metric("Reserves (unflagged pools)", money(liquidity.get("reserve_excluding_flagged_usd")))
+    l2.metric("Reserves (unflagged pools)", money_short(liquidity.get("reserve_excluding_flagged_usd")), help=money(liquidity.get("reserve_excluding_flagged_usd")))
 else:
-    l2.metric("Reported Reserves", money(liquidity.get("total_reported_reserve_usd")))
-l3.metric("24H Pool Volume", money(liquidity.get("total_volume_24h_usd")))
+    l2.metric("Reported Reserves", money_short(liquidity.get("total_reported_reserve_usd")), help=money(liquidity.get("total_reported_reserve_usd")))
+l3.metric("24H Pool Volume", money_short(liquidity.get("total_volume_24h_usd")), help=money(liquidity.get("total_volume_24h_usd")))
 share = liquidity.get("largest_pool_share_percent")
 l4.metric("Largest Pool Share", f"%{share:.1f}" if share is not None else "Veri yok")
 
