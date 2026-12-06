@@ -27,6 +27,43 @@ def get_api_key():
             pass
     return key.strip() if key else None
 
+MAX_POOLS = 10
+
+
+def fetch_pools_by_volume(mint, key, limit=MAX_POOLS):
+    """Return the token's pools sorted by 24h volume, or None on failure.
+
+    Each pool gets token_match from the base/quote relationships in the same
+    response, so no extra per-pool request is needed to verify membership.
+    """
+    try:
+        response = requests.get(
+            f"{BASE_URL}/onchain/networks/solana/tokens/{mint}/pools",
+            headers={"x-cg-pro-api-key": key},
+            params={"sort": "h24_volume_usd_desc", "page": 1},
+            timeout=20
+        )
+        if response.status_code != 200:
+            return None
+
+        pools = []
+        for item in response.json().get("data", [])[:limit]:
+            pool = dict(item.get("attributes", {}))
+            relationships = item.get("relationships", {})
+            token_ids = {
+                (relationships.get(side, {}).get("data") or {}).get("id", "").split("_")[-1]
+                for side in ("base_token", "quote_token")
+            }
+            token_ids.discard("")
+            pool["token_match"] = True if mint in token_ids else (
+                False if len(token_ids) >= 2 else None
+            )
+            pools.append(pool)
+        return pools
+    except (requests.RequestException, ValueError):
+        return None
+
+
 def fetch_token_data(mint):
     key = get_api_key()
 
@@ -55,12 +92,15 @@ def fetch_token_data(mint):
         payload = response.json()
         token = payload.get("data", {}).get("attributes", {})
 
-        included = payload.get("included", [])
-        pools = [
-            item.get("attributes", {})
-            for item in included
-            if item.get("type") == "pool"
-        ]
+        # top_pools on the token endpoint can surface thin pools with inflated
+        # reserves; prefer the pool list sorted by 24h volume.
+        pools = fetch_pools_by_volume(mint, key)
+        if pools is None:
+            pools = [
+                item.get("attributes", {})
+                for item in payload.get("included", [])
+                if item.get("type") == "pool"
+            ]
 
         return {
             "ok": True,
@@ -134,6 +174,10 @@ def verify_pool_membership(mint, pools):
     for pool in pools:
         item = dict(pool)
         pool_address = item.get("address")
+
+        if item.get("token_match") is not None:
+            verified.append(item)
+            continue
 
         if not pool_address:
             item["token_match"] = None

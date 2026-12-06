@@ -107,10 +107,12 @@ class LiquidityAgent:
         ]
 
         total_reserve = sum(reserves)
-        largest_reserve = max(reserves) if reserves else 0.0
+        # Flagged pools report reserves that may be inflated, so they would
+        # distort the concentration figure; use unflagged pools only.
+        clean_total = sum(clean_reserves)
         concentration = (
-            largest_reserve / total_reserve * 100
-            if total_reserve > 0 else None
+            max(clean_reserves) / clean_total * 100
+            if clean_total > 0 else None
         )
 
         return {

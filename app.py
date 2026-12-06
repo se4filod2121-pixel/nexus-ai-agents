@@ -279,7 +279,7 @@ st.markdown("### 💧 Verified Liquidity")
 l1, l2, l3, l4 = st.columns(4)
 l1.metric("Verified Pools", liquidity.get("verified_pool_count", 0))
 if liquidity.get("flagged_pools"):
-    l2.metric("Reserves (unflagged pools)", money_short(liquidity.get("reserve_excluding_flagged_usd")), help=money(liquidity.get("reserve_excluding_flagged_usd")))
+    l2.metric("Clean Reserves", money_short(liquidity.get("reserve_excluding_flagged_usd")), help=money(liquidity.get("reserve_excluding_flagged_usd")))
 else:
     l2.metric("Reported Reserves", money_short(liquidity.get("total_reported_reserve_usd")), help=money(liquidity.get("total_reported_reserve_usd")))
 l3.metric("24H Pool Volume", money_short(liquidity.get("total_volume_24h_usd")), help=money(liquidity.get("total_volume_24h_usd")))
