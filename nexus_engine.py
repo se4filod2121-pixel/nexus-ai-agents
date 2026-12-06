@@ -55,6 +55,9 @@ def fetch_pools_by_volume(mint, key, limit=MAX_POOLS):
                 for side in ("base_token", "quote_token")
             }
             token_ids.discard("")
+            dex = (relationships.get("dex", {}).get("data") or {}).get("id")
+            if dex:
+                pool["dex"] = dex
             pool["token_match"] = True if mint in token_ids else (
                 False if len(token_ids) >= 2 else None
             )
