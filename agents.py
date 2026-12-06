@@ -410,7 +410,11 @@ class SkepticAgent:
         oldest = liquidity.get("oldest_pool_age_days")
         if oldest is not None and oldest < self.NEW_POOL_DAYS:
             minutes = round(oldest * 1440)
-            age = f"{oldest * 24:.1f} hours" if oldest * 24 >= 1 else f"{minutes} minute{'' if minutes == 1 else 's'}"
+            age = (
+                f"{oldest * 24:.1f} hours" if oldest * 24 >= 1
+                else "under a minute" if minutes < 1
+                else f"{minutes} minute{'' if minutes == 1 else 's'}"
+            )
             warnings.append(f"Newly listed: the oldest verified pool is {age} old.")
 
         if holders and holders.get("status") == "INCOMPLETE":
