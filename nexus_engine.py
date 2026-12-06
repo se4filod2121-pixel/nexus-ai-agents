@@ -1,6 +1,14 @@
+import base64
 import os
+
 import requests
 import streamlit as st
+
+try:  # read COINGECKO_API_KEY etc. from a local .env file when present
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 BASE_URL = "https://pro-api.coingecko.com/api/v3"
 
@@ -73,7 +81,7 @@ def fetch_token_data(mint):
     if not key:
         return {
             "ok": False,
-            "error": "CoinGecko API anahtarı henüz ayarlanmamış."
+            "error": "CoinGecko API key is not set (COINGECKO_API_KEY)."
         }
 
     url = f"{BASE_URL}/onchain/networks/solana/tokens/{mint}"
@@ -89,7 +97,7 @@ def fetch_token_data(mint):
         if response.status_code != 200:
             return {
                 "ok": False,
-                "error": f"CoinGecko API yanıtı: HTTP {response.status_code}"
+                "error": f"CoinGecko API returned HTTP {response.status_code}"
             }
 
         payload = response.json()
@@ -115,12 +123,110 @@ def fetch_token_data(mint):
         return {"ok": False, "error": str(error)}
 
 
+ONCHAIN_BASE = f"{BASE_URL}/onchain/networks/solana"
+TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+
+
+def rpc_url():
+    """Public mainnet RPC by default; set SOLANA_RPC_URL for a private one."""
+    return os.getenv("SOLANA_RPC_URL", "").strip() or "https://api.mainnet-beta.solana.com"
+
+
+def _rpc(method, params):
+    response = requests.post(
+        rpc_url(),
+        json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        timeout=20,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if "error" in payload:
+        raise ValueError(payload["error"].get("message", "RPC error"))
+    return payload.get("result")
+
+
+def _coingecko_get(path, key, params=None):
+    response = requests.get(
+        f"{ONCHAIN_BASE}{path}",
+        headers={"x-cg-pro-api-key": key},
+        params=params or {},
+        timeout=20,
+    )
+    if response.status_code != 200:
+        return None
+    data = response.json().get("data")
+    # Some endpoints answer with an empty list when there is nothing to report.
+    return data.get("attributes") if isinstance(data, dict) else None
+
+
+def fetch_token_info(mint):
+    """GeckoTerminal score, holder distribution and CoinGecko's own security flags."""
+    key = get_api_key()
+    if not key:
+        return None
+    try:
+        return _coingecko_get(f"/tokens/{mint}/info", key)
+    except (requests.RequestException, ValueError):
+        return None
+
+
+def fetch_top_holders(mint):
+    key = get_api_key()
+    if not key:
+        return None
+    try:
+        attributes = _coingecko_get(f"/tokens/{mint}/top_holders", key)
+        return attributes.get("holders") if attributes else None
+    except (requests.RequestException, ValueError):
+        return None
+
+
+def fetch_largest_accounts(mint):
+    """Top token accounts and total supply straight from Solana RPC.
+
+    Used to cross-check CoinGecko's holder figures against the chain. Token
+    accounts are not owners: one owner can hold several accounts, and pool
+    vaults show up here as large accounts.
+    """
+    try:
+        accounts = (_rpc("getTokenLargestAccounts", [mint, {"commitment": "confirmed"}]) or {}).get("value", [])
+        supply = (_rpc("getTokenSupply", [mint, {"commitment": "confirmed"}]) or {}).get("value", {})
+        total = float(supply.get("uiAmountString") or 0)
+        if total <= 0:
+            return {"ok": False, "error": "Token supply is zero or unavailable."}
+        shares = [
+            float(item.get("uiAmountString") or 0) / total * 100
+            for item in accounts
+        ]
+        return {
+            "ok": True,
+            "supply": total,
+            "accounts": [
+                {"address": item.get("address"), "share_pct": share}
+                for item, share in zip(accounts, shares)
+            ],
+            "top10_share_pct": sum(shares[:10]),
+        }
+    except (requests.RequestException, ValueError, TypeError) as error:
+        return {"ok": False, "error": str(error)}
+
+
+def fetch_token2022_extensions(mint):
+    """Names of Token-2022 extensions on the mint (empty for classic SPL tokens)."""
+    try:
+        value = (_rpc("getAccountInfo", [mint, {"encoding": "jsonParsed", "commitment": "confirmed"}]) or {}).get("value") or {}
+        info = value.get("data", {}).get("parsed", {}).get("info", {})
+        return [ext.get("extension") for ext in info.get("extensions", []) if ext.get("extension")]
+    except (requests.RequestException, ValueError, AttributeError):
+        return []
+
+
 def fetch_solana_mint_info(mint):
-    rpc_url = "https://api.mainnet-beta.solana.com"
+    rpc_endpoint = rpc_url()
 
     try:
         response = requests.post(
-            rpc_url,
+            rpc_endpoint,
             json={
                 "jsonrpc": "2.0",
                 "id": 1,
@@ -136,13 +242,12 @@ def fetch_solana_mint_info(mint):
         result = response.json().get("result", {}).get("value")
 
         if not result:
-            return {"ok": False, "error": "Mint hesabı bulunamadı."}
+            return {"ok": False, "error": "Mint account not found."}
 
-        import base64
         raw = base64.b64decode(result["data"][0])
 
         if len(raw) < 82:
-            return {"ok": False, "error": "Mint verisi okunamadı."}
+            return {"ok": False, "error": "Mint data could not be read."}
 
         def read_authority(offset):
             option = int.from_bytes(raw[offset:offset + 4], "little")
@@ -150,7 +255,7 @@ def fetch_solana_mint_info(mint):
                 return None
             if option == 1:
                 return b58encode(raw[offset + 4:offset + 36])
-            return "Bilinmeyen"
+            return "unknown"
 
         return {
             "ok": True,
@@ -159,7 +264,12 @@ def fetch_solana_mint_info(mint):
             "supply_raw": int.from_bytes(raw[36:44], "little"),
             "decimals": raw[44],
             "initialized": raw[45] == 1,
-            "freeze_authority": read_authority(46)
+            "freeze_authority": read_authority(46),
+            "token_program": "Token-2022" if result.get("owner") == TOKEN_2022_PROGRAM else "SPL Token",
+            "extensions": (
+                fetch_token2022_extensions(mint)
+                if result.get("owner") == TOKEN_2022_PROGRAM else []
+            ),
         }
 
     except Exception as error:
@@ -222,3 +332,36 @@ def verify_pool_membership(mint, pools):
         verified.append(item)
 
     return verified
+
+
+def fetch_new_pools(limit=20, kind="new_pools"):
+    """Newest (or, with kind="trending_pools", trending) Solana pools.
+
+    Returns [{name, pool_address, token (base token mint), created_at, reserve_usd}].
+    """
+    key = get_api_key()
+    if not key:
+        return []
+    try:
+        response = requests.get(
+            f"{ONCHAIN_BASE}/{kind}",
+            headers={"x-cg-pro-api-key": key},
+            params={"include": "base_token"},
+            timeout=20,
+        )
+        if response.status_code != 200:
+            return []
+        pools = []
+        for item in response.json().get("data", [])[:limit]:
+            attributes = item.get("attributes", {})
+            base = (item.get("relationships", {}).get("base_token", {}).get("data") or {}).get("id", "")
+            pools.append({
+                "name": attributes.get("name"),
+                "pool_address": attributes.get("address"),
+                "token": base.split("_", 1)[-1] if base else None,
+                "created_at": attributes.get("pool_created_at"),
+                "reserve_usd": attributes.get("reserve_in_usd"),
+            })
+        return [pool for pool in pools if pool["token"]]
+    except (requests.RequestException, ValueError):
+        return []

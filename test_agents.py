@@ -1,4 +1,4 @@
-"""Run with: python test_agents.py  (no network, no API key needed)."""
+"""Run with: python -m pytest  (no network, no API key needed)."""
 import sys
 import types
 
@@ -7,7 +7,9 @@ try:
 except ImportError:  # keep tests runnable without Streamlit installed
     sys.modules["streamlit"] = types.ModuleType("streamlit")
 
-from agents import LiquidityAgent, SecurityAgent, SkepticAgent
+from agents import HolderAgent, LiquidityAgent, ManagerAgent, SecurityAgent, SkepticAgent
+from evidence import EvidenceLedger
+from memo import build_context, numbers_in, verify_memo, write_memo
 from unittest import mock
 
 import nexus_engine
@@ -39,8 +41,8 @@ def test_skeptic_sees_verified_pools():
         "liquidity": liquidity,
         "security": {"mint_info": {"ok": True}},
     })
-    assert "Likidite havuzu verisi bulunamadı." not in report["evidence_gaps"], report
-    assert any("rezerv verisi incelendi" in c for c in report["cross_checks"]), report
+    assert "No liquidity pool data found." not in report["evidence_gaps"], report
+    assert any("Reserve data reviewed" in c for c in report["cross_checks"]), report
 
 
 def test_unverified_pools_are_reported_as_such():
@@ -51,7 +53,7 @@ def test_unverified_pools_are_reported_as_such():
         "liquidity": liquidity,
         "security": {"mint_info": {"ok": True}},
     })
-    assert any("1 havuz doğrulanamadı" in gap for gap in report["evidence_gaps"]), report
+    assert any("1 pools could not be verified" in gap for gap in report["evidence_gaps"]), report
 
 
 def test_ghost_pool_is_flagged_and_excluded():
@@ -167,18 +169,124 @@ def test_known_stablecoin_authority_is_context_not_warning():
 def test_copycat_symbol_still_warns():
     security, skeptic = _authority_reports("FakeMint1111111111111111111111111", "USDC")
     assert security["assessment"] == "REVIEW REQUIRED"
-    assert "Mint authority aktif." in skeptic["warnings"]
+    assert "Mint authority is active." in skeptic["warnings"]
     assert skeptic["status"] == "REVIEW REQUIRED"
 
 
-if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print("PASS", name)
-            except AssertionError as error:
-                failures += 1
-                print("FAIL", name, error)
-    sys.exit(1 if failures else 0)
+def test_holder_agent_flags_concentration_and_records_evidence():
+    ledger = EvidenceLedger()
+    report = HolderAgent().run({
+        "ledger": ledger,
+        "token_info": {"holders": {"count": 1200, "distribution_percentage": {"top_10": "72.5"}},
+                       "developer_holding_percentage": "8"},
+        "top_holders": [{"percentage": "31.0"}, {"percentage": "12.0"}],
+    })
+    assert report["top10_pct"] == 72.5
+    assert len(report["flags"]) == 3, report["flags"]
+    item = ledger.get(report["evidence"]["top10_pct"])
+    assert item["value"] == 72.5 and item["unit"] == "pct" and "info" in item["source"]
+
+
+def test_skeptic_catches_authority_mismatch_between_coingecko_and_chain():
+    mint_info = {"ok": True, "mint_authority": None, "freeze_authority": "F", "decimals": 6,
+                 "supply_raw": 1_000_000_000}
+    data = {"mint": "X", "token": {"normalized_total_supply": "1000"},
+            "mint_info": mint_info, "token_info": {"mint_authority": "no", "freeze_authority": "no"}}
+    security = SecurityAgent().run(data)
+    report = SkepticAgent().run({
+        "research": {"findings": {"price_usd": 1, "market_cap_usd": 1, "decimals": 6}},
+        "liquidity": {"pools": []}, "security": security, "holders": {},
+    }, data)
+    assert any("Freeze authority: CoinGecko reports 'no'" in w for w in report["warnings"]), report
+    assert any("Mint authority: CoinGecko and the chain agree" in c for c in report["cross_checks"])
+    assert any("Total supply matches" in c for c in report["cross_checks"])
+
+
+def test_thin_new_pool_is_warned():
+    pools = [dict(pool("p1", 3_000, 500, 900), pool_created_at="2099-01-01T00:00:00Z")]
+    liquidity = LiquidityAgent().run({"pools": pools})
+    liquidity["oldest_pool_age_days"] = 0.01
+    report = SkepticAgent().run({
+        "research": {"findings": {"price_usd": 1, "market_cap_usd": 1}},
+        "liquidity": liquidity, "security": {"mint_info": {"ok": True}}, "holders": {},
+    })
+    assert any(w.startswith("Thin liquidity") for w in report["warnings"]), report
+    assert any(w.startswith("Newly listed") for w in report["warnings"]), report
+
+
+def test_manager_returns_ledger_with_sources():
+    reports = ManagerAgent().investigate({
+        "mint": "M", "token": {"price_usd": "2.5", "market_cap_usd": "1000"},
+        "pools": [pool("p1", 100_000, 5_000, 20_000)], "mint_info": {"ok": False},
+    })
+    labels = {item["label"]: item for item in reports["evidence"]}
+    assert labels["Price (USD)"]["value"] == 2.5
+    assert all(item["source"] for item in reports["evidence"])
+    assert reports["auditor"]["evidence_count"] == len(reports["evidence"])
+
+
+def test_numbers_in_reads_suffixes_and_percentages():
+    values = [v for _, v in numbers_in("Price $1.31M, share 40.78%, 1,015,168 holders, 3.5K")]
+    assert values == [1.31e6, 40.78, 1015168, 3500]
+
+
+def test_verifier_rejects_made_up_numbers_and_unknown_ids():
+    reports = ManagerAgent().investigate({
+        "mint": "M", "token": {"price_usd": "2.5", "market_cap_usd": "1310000"},
+        "pools": [], "mint_info": {"ok": False},
+    })
+    context = build_context(reports)
+    memo = {"verdict": "REVIEW_REQUIRED", "headline": "x", "points": [
+        {"text": "Market cap is $1.31M.", "citations": ["E2"]},
+        {"text": "Market cap is $9.9M.", "citations": ["E2"]},
+        {"text": "Price is $2.50.", "citations": ["E99"]},
+        {"text": "Looks fine.", "citations": []},
+    ]}
+    checked = verify_memo(memo, context)
+    assert [p["text"] for p in checked["points"]] == ["Market cap is $1.31M."]
+    assert len(checked["rejected_points"]) == 3
+    assert checked["grounding_score"] == 25.0
+
+
+def test_rule_based_memo_is_fully_grounded(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    reports = ManagerAgent().investigate({
+        "mint": "M",
+        "token": {"price_usd": "0.5", "market_cap_usd": "5000000", "volume_usd": {"h24": "250000"}, "decimals": 6},
+        "pools": [pool("p1", 2_000_000, 40_000, 200_000), pool("p2", 3_000, 500, 900)],
+        "mint_info": {"ok": True, "mint_authority": "A", "decimals": 6},
+        "token_info": {"holders": {"count": 900, "distribution_percentage": {"top_10": "61.2"}}},
+    })
+    memo = write_memo(reports)
+    assert memo["author"] == "Rule-based writer"
+    assert memo["verdict"] == "HIGH_RISK"
+    assert memo["rejected_points"] == [], memo["rejected_points"]
+    assert memo["grounding_score"] == 100.0
+
+
+def test_scout_brief_ranks_and_cites(monkeypatch):
+    import scout
+    from datetime import datetime, timezone
+
+    def fake_investigate(mint, with_rpc_holders=False):
+        verdict = "HIGH_RISK" if mint == "risky" else "LOW_RISK_SIGNALS"
+        return {
+            "ok": True,
+            "reports": {"research": {"findings": {"name": mint.title(), "symbol": mint.upper()}}},
+            "memo": {
+                "verdict": verdict, "headline": "h", "author": "Rule-based writer",
+                "points": [{"text": "Thin liquidity.", "citations": ["F1"]}],
+                "rejected_points": [], "grounding_score": 100.0,
+            },
+        }
+
+    pools = [
+        {"name": n, "token": n, "pool_address": "p", "created_at": "t", "reserve_usd": "1"}
+        for n in ("calm", "So11111111111111111111111111111111111111112", "risky", "calm")
+    ]
+    monkeypatch.setattr(scout, "fetch_new_pools", lambda limit, kind: pools)
+    monkeypatch.setattr(scout, "investigate", fake_investigate)
+    results = scout.scout(limit=5)
+    assert [r["pool"]["token"] for r in results] == ["risky", "calm"]  # SOL skipped, deduped, ranked
+    brief = scout.write_brief(results, datetime.now(timezone.utc))
+    assert "Thin liquidity. [F1]" in brief and "HIGH_RISK" in brief
