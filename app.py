@@ -74,7 +74,8 @@ div[data-testid="stMetric"] {
     border-radius:13px;
     padding:13px;
 }
-.stButton button {
+.stButton button,
+div[data-testid="stFormSubmitButton"] button {
     background:linear-gradient(90deg,#7048ef,#13bde8);
     color:white;
     border:0;
@@ -82,6 +83,19 @@ div[data-testid="stMetric"] {
     font-weight:700;
     min-height:45px;
 }
+.stButton button p,
+div[data-testid="stFormSubmitButton"] button p {color:white;}
+div[data-testid="stFormSubmitButton"] button:hover {
+    filter:brightness(1.12);
+    color:white;
+    border:0;
+}
+div[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {
+    background:#0f2238;
+    border:1px solid #1f5a86;
+    border-radius:12px;
+}
+div[data-testid="stAlertContentInfo"] p {color:#cfe0ff;}
 hr {border-color:#263b60;}
 </style>
 """, unsafe_allow_html=True)
