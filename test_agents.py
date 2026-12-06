@@ -92,6 +92,25 @@ def test_base58_roundtrip():
     assert b58decode(b58encode(sample)) == sample
 
 
+def test_token_volume_dict_is_read():
+    from agents import ResearchAgent
+    token = {"name": "T", "volume_usd": {"h24": "11535000.5", "h6": "1"}}
+    report = ResearchAgent().run({"token": token})
+    assert report["findings"]["volume_24h_usd"] == 11535000.5, report
+
+
+def test_flagged_warnings_are_distinguishable():
+    pools = [dict(pool("HWwd82pM8UbLybbBMfCnBKJNikThREAF8nHTh9Jp9g8c", 1_900_000_000, 10, 3_800_000), name="MONERO / SOL"),
+             dict(pool("Hoa2tCQvUKQQHyPEtopNZw8ME62fBDkekXwwbWvYQTC", 1_750_000_000, 10, 3_900_000), name="MONERO / SOL")]
+    liquidity = LiquidityAgent().run({"pools": pools})
+    report = SkepticAgent().run({
+        "research": {"findings": {"price_usd": 1, "market_cap_usd": 1}},
+        "liquidity": liquidity,
+        "security": {"mint_info": {"ok": True}},
+    })
+    assert len(set(report["warnings"])) == 2, report["warnings"]
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

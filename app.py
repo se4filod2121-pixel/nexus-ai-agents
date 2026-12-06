@@ -5,7 +5,7 @@ from nexus_engine import (
     fetch_solana_mint_info,
     verify_pool_membership
 )
-from agents import ManagerAgent
+from agents import ManagerAgent, short_address
 
 st.set_page_config(
     page_title="NEXUS | Solana Intelligence",
@@ -225,7 +225,7 @@ name = pick(token, "name") or pick(research, "name") or "Unknown Token"
 symbol = pick(token, "symbol") or pick(research, "symbol") or "—"
 price = pick(research, "price_usd", "price") or pick(token, "price_usd")
 market_cap = pick(research, "market_cap_usd", "market_cap") or pick(token, "market_cap_usd")
-volume = pick(research, "volume_24h_usd", "volume_24h") or pick(token, "volume_usd")
+volume = pick(research.get("findings", {}), "volume_24h_usd")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("TOKEN", f"{name} ({str(symbol).upper()})")
@@ -256,7 +256,10 @@ with right:
 st.markdown("### 💧 Verified Liquidity")
 l1, l2, l3, l4 = st.columns(4)
 l1.metric("Verified Pools", liquidity.get("verified_pool_count", 0))
-l2.metric("Reported Reserves", money(liquidity.get("total_reported_reserve_usd")))
+if liquidity.get("flagged_pools"):
+    l2.metric("Reserves (unflagged pools)", money(liquidity.get("reserve_excluding_flagged_usd")))
+else:
+    l2.metric("Reported Reserves", money(liquidity.get("total_reported_reserve_usd")))
 l3.metric("24H Pool Volume", money(liquidity.get("total_volume_24h_usd")))
 share = liquidity.get("largest_pool_share_percent")
 l4.metric("Largest Pool Share", f"%{share:.1f}" if share is not None else "Veri yok")
@@ -270,15 +273,16 @@ st.caption(
 
 for flagged in liquidity.get("flagged_pools", []):
     st.warning(
-        f"Flagged pool: {flagged.get('name') or flagged.get('address')} — "
+        f"Flagged pool: {flagged.get('name')} ({short_address(flagged.get('address'))}) — "
         + " ".join(flagged.get("reasons", []))
     )
 excl = liquidity.get("reserve_excluding_flagged_usd")
 if liquidity.get("flagged_pools"):
     st.caption(
-        "Reserves excluding flagged pools: "
+        "Unflagged-pool reserves: "
         + (money(excl) if excl is not None else "no unflagged pool")
-        + ". Flags are heuristics, not proof."
+        + f". Reported total including flagged pools: {money(liquidity.get('total_reported_reserve_usd'))}. "
+        "Flags are heuristics, not proof."
     )
 
 for index, pool in enumerate(liquidity.get("pools", []), 1):

@@ -1,6 +1,11 @@
 from datetime import datetime, timezone
 
 
+def short_address(address):
+    address = str(address or "unknown")
+    return address if len(address) <= 12 else f"{address[:6]}…{address[-4:]}"
+
+
 class ResearchAgent:
     name = "Research Agent"
 
@@ -11,6 +16,12 @@ class ResearchAgent:
         except (TypeError, ValueError):
             return None
 
+    @classmethod
+    def volume_24h(cls, value):
+        if isinstance(value, dict):
+            return cls.to_number(value.get("h24"))
+        return cls.to_number(value)
+
     def run(self, data):
         token = data.get("token", {})
         fields = {
@@ -20,6 +31,7 @@ class ResearchAgent:
             "market_cap_usd": self.to_number(token.get("market_cap_usd")),
             "fdv_usd": self.to_number(token.get("fdv_usd")),
             "volume_usd": self.to_number(token.get("volume_usd")),
+            "volume_24h_usd": self.volume_24h(token.get("volume_usd")),
             "address": token.get("address"),
             "decimals": token.get("decimals"),
         }
@@ -195,7 +207,7 @@ class SkepticAgent:
         ]
         for item in liquidity.get("flagged_pools", []):
             warnings.append(
-                f"Pool {str(item.get('name') or item.get('address'))[:40]} flagged: "
+                f"Pool {str(item.get('name'))[:30]} ({short_address(item.get('address'))}) flagged: "
                 + " ".join(item.get("reasons", []))
             )
         reserves = []
