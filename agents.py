@@ -397,7 +397,9 @@ class SkepticAgent:
         elif not reserves:
             evidence_gaps.append("Reserves of the matched pools could not be verified.")
         else:
-            cross_checks.append(f"Reserve data reviewed for {len(reserves)} matched pools.")
+            cross_checks.append(
+                f"Reserve data reviewed for {len(reserves)} matched pool{'' if len(reserves) == 1 else 's'}."
+            )
 
         clean_reserve = liquidity.get("reserve_excluding_flagged_usd")
         if matched_pools and clean_reserve is not None and clean_reserve < self.THIN_LIQUIDITY_USD:
@@ -407,7 +409,8 @@ class SkepticAgent:
             )
         oldest = liquidity.get("oldest_pool_age_days")
         if oldest is not None and oldest < self.NEW_POOL_DAYS:
-            age = f"{oldest * 24:.1f} hours" if oldest * 24 >= 1 else f"{oldest * 1440:.0f} minutes"
+            minutes = round(oldest * 1440)
+            age = f"{oldest * 24:.1f} hours" if oldest * 24 >= 1 else f"{minutes} minute{'' if minutes == 1 else 's'}"
             warnings.append(f"Newly listed: the oldest verified pool is {age} old.")
 
         if holders and holders.get("status") == "INCOMPLETE":

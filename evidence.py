@@ -56,6 +56,8 @@ def format_value(item):
         return str(value)
     if unit == "usd":
         amount = float(value)
+        if amount == 0:
+            return "$0"
         for limit, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
             if abs(amount) >= limit:
                 return f"${amount / limit:,.2f}{suffix}"

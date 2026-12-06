@@ -169,9 +169,9 @@ def write_memo_with_rules(reports, context):
     checks = [f for f in findings if f["kind"] == "cross_checks"]
     if checks:
         points.append({
-            "text": "Cross-checks between CoinGecko and the Solana chain passed: " + "; ".join(
-                f["text"].split(":")[0].rstrip(".") for f in checks[:4]) + ".",
-            "citations": [f["id"] for f in checks],
+            "text": "Cross-checks between CoinGecko and the Solana chain: " + "; ".join(
+                f["text"].rstrip(".") for f in checks[:4]) + ".",
+            "citations": [f["id"] for f in checks[:4]],
         })
     for finding in gaps[:1]:
         points.append({"text": finding["text"], "citations": [finding["id"]]})

@@ -262,3 +262,31 @@ def test_rule_based_memo_is_fully_grounded(monkeypatch):
     assert memo["verdict"] == "HIGH_RISK"
     assert memo["rejected_points"] == [], memo["rejected_points"]
     assert memo["grounding_score"] == 100.0
+
+
+def test_scout_brief_ranks_and_cites(monkeypatch):
+    import scout
+    from datetime import datetime, timezone
+
+    def fake_investigate(mint, with_rpc_holders=False):
+        verdict = "HIGH_RISK" if mint == "risky" else "LOW_RISK_SIGNALS"
+        return {
+            "ok": True,
+            "reports": {"research": {"findings": {"name": mint.title(), "symbol": mint.upper()}}},
+            "memo": {
+                "verdict": verdict, "headline": "h", "author": "Rule-based writer",
+                "points": [{"text": "Thin liquidity.", "citations": ["F1"]}],
+                "rejected_points": [], "grounding_score": 100.0,
+            },
+        }
+
+    pools = [
+        {"name": n, "token": n, "pool_address": "p", "created_at": "t", "reserve_usd": "1"}
+        for n in ("calm", "So11111111111111111111111111111111111111112", "risky", "calm")
+    ]
+    monkeypatch.setattr(scout, "fetch_new_pools", lambda limit, kind: pools)
+    monkeypatch.setattr(scout, "investigate", fake_investigate)
+    results = scout.scout(limit=5)
+    assert [r["pool"]["token"] for r in results] == ["risky", "calm"]  # SOL skipped, deduped, ranked
+    brief = scout.write_brief(results, datetime.now(timezone.utc))
+    assert "Thin liquidity. [F1]" in brief and "HIGH_RISK" in brief

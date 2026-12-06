@@ -334,14 +334,17 @@ def verify_pool_membership(mint, pools):
     return verified
 
 
-def fetch_new_pools(limit=20):
-    """Newest Solana pools, as (pool name, base token address, created at, reserve)."""
+def fetch_new_pools(limit=20, kind="new_pools"):
+    """Newest (or, with kind="trending_pools", trending) Solana pools.
+
+    Returns [{name, pool_address, token (base token mint), created_at, reserve_usd}].
+    """
     key = get_api_key()
     if not key:
         return []
     try:
         response = requests.get(
-            f"{ONCHAIN_BASE}/new_pools",
+            f"{ONCHAIN_BASE}/{kind}",
             headers={"x-cg-pro-api-key": key},
             params={"include": "base_token"},
             timeout=20,
