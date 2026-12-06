@@ -58,7 +58,7 @@ disagree, the Skeptic raises it.
 1. **0:00–0:20, problem.** "A new Solana token launches every few seconds. Before
    you touch one you want to know: is the liquidity real, who holds it, can
    someone still mint it, and do the data sources even agree?"
-2. **0:20–1:10, BONK.** Click BONK. Show the green memo, hover a citation chip
+2. **0:20–1:10, BONK.** Click BONK. Show the green memo, point at a citation chip
    (E7), scroll to the same id in the evidence ledger with its CoinGecko
    endpoint. Point at "grounding check: 4 of 4 points verified" and the
    Skeptic's cross-checks (CoinGecko and the chain agree on authorities and supply).
@@ -67,7 +67,7 @@ disagree, the Skeptic raises it.
    what it could not check, too."
 4. **1:50–2:20, nuance.** Click PYUSD: Token-2022 extensions and issuer
    controls are explained as an issuer stablecoin's design, not flagged as a
-   rug. Open "rejected points" to explain the verifier.
+   rug. Open "What do E# and F# mean?" and explain the verifier: a point whose number does not match its citation is removed.
 5. **2:20–2:50, autonomy.** Terminal: `python scout.py --limit 5`. Open the
    brief: ranked tokens, each reason with its citations; mention `--watch` and
    Telegram.
