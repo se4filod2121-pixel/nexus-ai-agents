@@ -1,5 +1,29 @@
 from datetime import datetime, timezone
 
+from evidence import EvidenceLedger
+
+CG_TOKEN = "CoinGecko GET /onchain/networks/solana/tokens/{address}"
+CG_POOLS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/pools"
+CG_INFO = "CoinGecko GET /onchain/networks/solana/tokens/{address}/info"
+CG_HOLDERS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/top_holders"
+RPC_MINT = "Solana RPC getAccountInfo (mint account)"
+RPC_LARGEST = "Solana RPC getTokenLargestAccounts + getTokenSupply"
+
+
+def to_float(value):
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def record(data, label, value, source, unit="", note=None):
+    """Add a figure to the run's evidence ledger; returns its id, or None."""
+    ledger = data.get("ledger") if isinstance(data, dict) else None
+    if ledger is None or value is None:
+        return None
+    return ledger.add(label, value, source, unit, note)
+
 
 def short_address(address):
     address = str(address or "unknown")
@@ -35,7 +59,13 @@ class ResearchAgent:
             "address": token.get("address"),
             "decimals": token.get("decimals"),
         }
-        return {"agent": self.name, "findings": fields}
+        evidence = {
+            "price_usd": record(data, "Price (USD)", fields["price_usd"], CG_TOKEN, "usd"),
+            "market_cap_usd": record(data, "Market cap (USD)", fields["market_cap_usd"], CG_TOKEN, "usd"),
+            "fdv_usd": record(data, "Fully diluted valuation (USD)", fields["fdv_usd"], CG_TOKEN, "usd"),
+            "volume_24h_usd": record(data, "24h token volume (USD)", fields["volume_24h_usd"], CG_TOKEN, "usd"),
+        }
+        return {"agent": self.name, "findings": fields, "evidence": evidence}
 
 
 
@@ -115,8 +145,29 @@ class LiquidityAgent:
             if clean_total > 0 else None
         )
 
+        ages = []
+        now = datetime.now(timezone.utc)
+        for pool in verified:
+            created = pool.get("pool_created_at")
+            try:
+                ages.append((now - datetime.fromisoformat(str(created).replace("Z", "+00:00"))).total_seconds() / 86400)
+            except (TypeError, ValueError):
+                pass
+        oldest_pool_days = max(ages) if ages else None
+
+        evidence = {
+            "oldest_pool_age_days": record(data, "Age of the oldest verified pool (days)", round(oldest_pool_days, 2) if oldest_pool_days is not None else None, CG_POOLS),
+            "verified_pool_count": record(data, "Verified pools (top 10 by 24h volume)", len(verified), CG_POOLS, "count"),
+            "total_reported_reserve_usd": record(data, "Reported reserves, verified pools (USD)", total_reserve if reserves else None, CG_POOLS, "usd"),
+            "reserve_excluding_flagged_usd": record(data, "Reserves of unflagged pools (USD)", sum(clean_reserves) if clean_reserves else None, CG_POOLS, "usd"),
+            "total_volume_24h_usd": record(data, "24h volume, verified pools (USD)", sum(volumes) if volumes else None, CG_POOLS, "usd"),
+            "largest_pool_share_percent": record(data, "Largest unflagged pool share of reserves", concentration, CG_POOLS, "pct"),
+            "flagged_pool_count": record(data, "Pools flagged as unreliable", len(flagged), CG_POOLS, "count"),
+        }
+
         return {
             "agent": "Liquidity Agent",
+            "evidence": evidence,
             "status": "ANALYZED" if verified else "INCOMPLETE",
             "verified_pool_count": len(verified),
             "pool_count": len(verified),
@@ -126,10 +177,11 @@ class LiquidityAgent:
             "flagged_pools": flagged,
             "total_volume_24h_usd": sum(volumes) if volumes else None,
             "largest_pool_share_percent": concentration,
+            "oldest_pool_age_days": oldest_pool_days,
             "pools": verified,
             "warning": (
-                "Rezerv değerleri havuz sağlayıcısının bildirdiği değerlerdir; "
-                "tek başına gerçek işlem derinliğini veya gerçekleşebilir fiyatı garanti etmez."
+                "Reserves are as reported by each pool; on their own they do not "
+                "guarantee real trading depth or an executable price."
             )
         }
 
@@ -147,6 +199,18 @@ ISSUER_STABLECOINS = {
 }
 
 
+# Token-2022 extensions that let someone other than the holder move, tax,
+# block or claw back tokens. Not proof of abuse, but a buyer should know.
+RISKY_EXTENSIONS = {
+    "permanentDelegate": "Permanent delegate: an authority can transfer or burn tokens from any account.",
+    "transferFeeConfig": "Transfer fee: a fee is taken on every transfer.",
+    "transferHook": "Transfer hook: a program runs on every transfer and can block it.",
+    "defaultAccountState": "Default account state: new token accounts can start frozen.",
+    "nonTransferable": "Non-transferable: tokens cannot be moved after minting.",
+    "pausable": "Pausable: transfers can be paused by an authority.",
+}
+
+
 class SecurityAgent:
     name = "Security Agent"
 
@@ -154,6 +218,7 @@ class SecurityAgent:
         token = data.get("token", {})
         pools = data.get("pools", [])
         mint = data.get("mint_info", {})
+        info = data.get("token_info") or {}
         address = data.get("mint") or token.get("address")
         issuer = ISSUER_STABLECOINS.get(address)
 
@@ -166,36 +231,50 @@ class SecurityAgent:
         }
 
         risk_flags = []
+        evidence = {}
 
         if not mint.get("ok"):
-            risk_flags.append("Solana mint yetki bilgileri alınamadı.")
+            risk_flags.append("Solana mint authority data could not be read.")
             assessment = "INCOMPLETE"
         else:
+            evidence["mint_authority"] = record(data, "Mint authority active (on-chain)", bool(mint.get("mint_authority")), RPC_MINT)
+            evidence["freeze_authority"] = record(data, "Freeze authority active (on-chain)", bool(mint.get("freeze_authority")), RPC_MINT)
+            evidence["token_program"] = record(data, "Token program (on-chain)", mint.get("token_program"), RPC_MINT)
+
             if mint.get("mint_authority"):
-                risk_flags.append("Mint authority aktif: Yeni token basılabilir.")
-
+                risk_flags.append("Mint authority is active: new tokens can be minted.")
             if mint.get("freeze_authority"):
-                risk_flags.append("Freeze authority aktif: Token hesapları dondurulabilir.")
+                risk_flags.append("Freeze authority is active: token accounts can be frozen.")
+            if mint.get("initialized") is False:
+                risk_flags.append("Mint account does not look initialized.")
 
-            if not mint.get("initialized"):
-                risk_flags.append("Mint hesabı başlatılmış görünmüyor.")
+            risky = [name for name in mint.get("extensions", []) if name in RISKY_EXTENSIONS]
+            if mint.get("token_program") == "Token-2022":
+                evidence["extensions"] = record(
+                    data, "Token-2022 extensions (on-chain)",
+                    ", ".join(mint.get("extensions", [])) or "none", RPC_MINT)
+            for name in risky:
+                risk_flags.append(RISKY_EXTENSIONS[name])
 
-            if mint.get("mint_authority") or mint.get("freeze_authority"):
-                assessment = (
-                    "ISSUER-CONTROLLED STABLECOIN" if issuer
-                    else "REVIEW REQUIRED"
-                )
+            if mint.get("mint_authority") or mint.get("freeze_authority") or risky:
+                assessment = "ISSUER-CONTROLLED STABLECOIN" if issuer else "REVIEW REQUIRED"
             else:
                 assessment = "NO ACTIVE MINT/FREEZE AUTHORITY"
+
+        if str(info.get("is_honeypot")).lower() == "yes":
+            risk_flags.append("CoinGecko flags this token as a honeypot (buys may not be sellable).")
+            assessment = "REVIEW REQUIRED" if not issuer else assessment
+        if info:
+            evidence["honeypot"] = record(data, "Honeypot flag (CoinGecko)", info.get("is_honeypot") or "unknown", CG_INFO)
+            evidence["gt_score"] = record(data, "GeckoTerminal trust score (0-100)", to_float(info.get("gt_score")), CG_INFO)
 
         context = None
         if issuer:
             symbol, company = issuer
             context = (
-                f"{symbol}, {company} tarafından çıkarılan bilinen bir stablecoin "
-                "(mint adresiyle eşleşti). Mint ve freeze authority'nin aktif olması "
-                "bu tür tokenlarda beklenen bir durumdur: ihraççı token basar/yakar "
-                "ve yasal talepler için hesap dondurabilir."
+                f"{symbol} is a known stablecoin issued by {company} (matched by exact "
+                "mint address). Active mint and freeze authority is expected here: the "
+                "issuer mints and burns supply and can freeze accounts for legal orders."
             )
 
         return {
@@ -206,14 +285,74 @@ class SecurityAgent:
             "mint_info": mint,
             "risk_flags": risk_flags,
             "assessment": assessment,
-            "warning": "Bu kontroller tam bir akıllı sözleşme güvenlik denetimi değildir."
+            "evidence": evidence,
+            "warning": "These checks are not a full smart-contract security audit.",
+        }
+
+
+class HolderAgent:
+    """Who holds the supply: concentration, holder count and developer share."""
+    name = "Holder Agent"
+    TOP10_LIMIT = 50.0        # % of supply held by the top 10 holders
+    SINGLE_HOLDER_LIMIT = 20.0
+
+    def run(self, data):
+        info = data.get("token_info") or {}
+        holders = data.get("top_holders") or []
+        chain = data.get("largest_accounts") or {}
+        holder_info = info.get("holders") or {}
+        distribution = holder_info.get("distribution_percentage") or {}
+
+        top10 = to_float(distribution.get("top_10"))
+        if top10 is None and holders:
+            top10 = sum(to_float(h.get("percentage")) or 0 for h in holders[:10])
+        largest = max((to_float(h.get("percentage")) or 0 for h in holders), default=None)
+        count = holder_info.get("count")
+        dev_share = to_float(info.get("developer_holding_percentage"))
+
+        evidence = {
+            "holder_count": record(data, "Holder count", count, CG_INFO, "count"),
+            "top10_pct": record(data, "Top 10 holders' share of supply", top10, CG_INFO, "pct"),
+            "largest_holder_pct": record(data, "Largest single holder's share", largest, CG_HOLDERS, "pct"),
+            "developer_pct": record(data, "Developer wallet's share", dev_share, CG_INFO, "pct"),
+            "rpc_top10_pct": record(
+                data, "Top 10 token accounts' share (on-chain)",
+                chain.get("top10_share_pct") if chain.get("ok") else None, RPC_LARGEST, "pct",
+                note="Token accounts, not owners; pool vaults are included."),
+        }
+
+        flags = []
+        if top10 is not None and top10 > self.TOP10_LIMIT:
+            flags.append(f"Top 10 holders own {top10:.1f}% of supply (above {self.TOP10_LIMIT:.0f}%).")
+        if largest is not None and largest > self.SINGLE_HOLDER_LIMIT:
+            flags.append(f"One holder owns {largest:.1f}% of supply (above {self.SINGLE_HOLDER_LIMIT:.0f}%).")
+        if dev_share is not None and dev_share > 5:
+            flags.append(f"Developer wallet holds {dev_share:.1f}% of supply.")
+
+        return {
+            "agent": self.name,
+            "status": "ANALYZED" if (top10 is not None or holders) else "INCOMPLETE",
+            "holder_count": count,
+            "top10_pct": top10,
+            "largest_holder_pct": largest,
+            "developer_pct": dev_share,
+            "top_holders": holders[:10],
+            "rpc_top10_pct": chain.get("top10_share_pct") if chain.get("ok") else None,
+            "rpc_error": None if chain.get("ok") else chain.get("error"),
+            "flags": flags,
+            "evidence": evidence,
+            "note": "Large holders include exchanges, pools and treasuries; concentration is a reason to look closer, not proof of risk.",
         }
 
 
 class SkepticAgent:
+    """Challenges the other reports: missing evidence, contradictions between sources."""
     name = "Skeptic Agent"
+    THIN_LIQUIDITY_USD = 50_000
+    NEW_POOL_DAYS = 1
 
-    def run(self, reports):
+    def run(self, reports, data=None):
+        data = data or {}
         warnings = []
         evidence_gaps = []
         cross_checks = []
@@ -222,56 +361,62 @@ class SkepticAgent:
         research = reports.get("research", {}).get("findings", {})
         liquidity = reports.get("liquidity", {})
         security = reports.get("security", {})
+        holders = reports.get("holders", {})
         mint = security.get("mint_info", {})
+        info = data.get("token_info") or {}
+        token = data.get("token") or {}
 
         if research.get("price_usd") is None:
-            evidence_gaps.append("Token fiyatı mevcut değil.")
-
+            evidence_gaps.append("Token price is not available.")
         if research.get("market_cap_usd") is None:
-            evidence_gaps.append("Piyasa değeri mevcut değil.")
+            evidence_gaps.append("Market cap is not available.")
 
         pools = liquidity.get("pools", [])
         unverified = liquidity.get("unverified_pool_count", 0)
-        matched_pools = [
-            pool for pool in pools
-            if pool.get("token_match") is True
-        ]
+        matched_pools = [pool for pool in pools if pool.get("token_match") is True]
         for item in liquidity.get("flagged_pools", []):
             warnings.append(
                 f"Pool {str(item.get('name'))[:30]} ({short_address(item.get('address'))}) flagged: "
                 + " ".join(item.get("reasons", []))
             )
-        reserves = []
-        for pool in matched_pools:
-            raw = pool.get("reserve_in_usd") or pool.get("reserve_usd")
-            try:
-                # CoinGecko returns numeric fields as strings
-                reserves.append(float(raw))
-            except (TypeError, ValueError):
-                pass
+        reserves = [
+            value for value in (
+                to_float(pool.get("reserve_in_usd") or pool.get("reserve_usd"))
+                for pool in matched_pools
+            ) if value is not None
+        ]
 
         if not pools and unverified:
             evidence_gaps.append(
-                f"İncelenen tokenı içerdiği doğrulanmış havuz bulunamadı "
-                f"({unverified} havuz doğrulanamadı)."
+                f"No pool was verified to contain this token ({unverified} pools could not be verified)."
             )
         elif not pools:
-            evidence_gaps.append("Likidite havuzu verisi bulunamadı.")
+            evidence_gaps.append("No liquidity pool data found.")
         elif not matched_pools:
-            evidence_gaps.append(
-                "İncelenen tokenı içerdiği doğrulanmış havuz bulunamadı."
-            )
+            evidence_gaps.append("No pool was verified to contain this token.")
         elif not reserves:
-            evidence_gaps.append(
-                "Eşleşen havuzların rezerv değerleri doğrulanamadı."
-            )
+            evidence_gaps.append("Reserves of the matched pools could not be verified.")
         else:
-            cross_checks.append(
-                f"{len(reserves)} eşleşen havuzun rezerv verisi incelendi."
+            cross_checks.append(f"Reserve data reviewed for {len(reserves)} matched pools.")
+
+        clean_reserve = liquidity.get("reserve_excluding_flagged_usd")
+        if matched_pools and clean_reserve is not None and clean_reserve < self.THIN_LIQUIDITY_USD:
+            warnings.append(
+                f"Thin liquidity: unflagged pools hold ${clean_reserve:,.0f} in reserves "
+                f"(below ${self.THIN_LIQUIDITY_USD:,.0f}); a modest sell can move the price sharply."
             )
+        oldest = liquidity.get("oldest_pool_age_days")
+        if oldest is not None and oldest < self.NEW_POOL_DAYS:
+            age = f"{oldest * 24:.1f} hours" if oldest * 24 >= 1 else f"{oldest * 1440:.0f} minutes"
+            warnings.append(f"Newly listed: the oldest verified pool is {age} old.")
+
+        if holders and holders.get("status") == "INCOMPLETE":
+            evidence_gaps.append("Holder distribution is not available from CoinGecko yet.")
+        for flag in holders.get("flags", []):
+            warnings.append(flag)
 
         if not mint.get("ok"):
-            evidence_gaps.append("Solana mint yetki verisi doğrulanamadı.")
+            evidence_gaps.append("Solana mint authority data could not be verified.")
         else:
             issuer = security.get("issuer_stablecoin")
             active = [
@@ -281,25 +426,62 @@ class SkepticAgent:
                 )
                 if mint.get(key)
             ]
-            if issuer and active:
-                notes.append(
-                    f"{' ve '.join(active)} aktif; {issuer[0]} için beklenen durum "
-                    f"({issuer[1]} kontrolünde)."
-                )
+            if issuer:
+                if active:
+                    notes.append(
+                        f"{' and '.join(active)} active; expected for {issuer[0]} "
+                        f"(controlled by {issuer[1]})."
+                    )
+                for flag in security.get("risk_flags", []):
+                    if not flag.startswith(("Mint authority", "Freeze authority")):
+                        notes.append(f"{flag} Issuer-controlled by {issuer[1]}.")
             else:
                 for label in active:
-                    warnings.append(f"{label} aktif.")
+                    warnings.append(f"{label} is active.")
+                for flag in security.get("risk_flags", []):
+                    if not flag.startswith(("Mint authority", "Freeze authority")) and flag not in warnings:
+                        warnings.append(flag)
 
+            # Cross-check 1: decimals, CoinGecko vs chain.
             token_decimals = research.get("decimals")
             chain_decimals = mint.get("decimals")
-
             if token_decimals is not None and chain_decimals is not None:
                 if int(token_decimals) != int(chain_decimals):
-                    warnings.append("Decimals bilgileri uyuşmuyor.")
+                    warnings.append("Decimals differ between CoinGecko and the Solana mint account.")
                 else:
-                    cross_checks.append(
-                        "CoinGecko ve Solana decimals bilgileri eşleşiyor."
+                    cross_checks.append("Decimals match between CoinGecko and the Solana mint account.")
+
+            # Cross-check 2: authorities, CoinGecko's flags vs chain.
+            for label, key in (("Mint authority", "mint_authority"), ("Freeze authority", "freeze_authority")):
+                reported = str(info.get(key)).lower() if info.get(key) is not None else None
+                if reported not in ("yes", "no"):
+                    continue
+                on_chain = bool(mint.get(key))
+                if (reported == "yes") == on_chain:
+                    cross_checks.append(f"{label}: CoinGecko and the chain agree ({'active' if on_chain else 'revoked'}).")
+                else:
+                    warnings.append(
+                        f"{label}: CoinGecko reports '{reported}' but the chain shows "
+                        f"{'active' if on_chain else 'revoked'}. The chain is authoritative."
                     )
+
+            # Cross-check 3: total supply, CoinGecko vs chain.
+            cg_supply = to_float(token.get("normalized_total_supply"))
+            if cg_supply and mint.get("supply_raw") is not None and chain_decimals is not None:
+                chain_supply = mint["supply_raw"] / (10 ** int(chain_decimals))
+                gap = abs(cg_supply - chain_supply) / max(chain_supply, 1e-12) * 100
+                if gap <= 1:
+                    cross_checks.append(f"Total supply matches the chain within {gap:.2f}%.")
+                else:
+                    warnings.append(f"Total supply differs from the chain by {gap:.1f}%.")
+
+        # Cross-check 4: holder concentration, CoinGecko vs RPC token accounts.
+        cg_top10, rpc_top10 = holders.get("top10_pct"), holders.get("rpc_top10_pct")
+        if cg_top10 is not None and rpc_top10 is not None:
+            cross_checks.append(
+                f"Top 10 share: CoinGecko {cg_top10:.1f}% (owners) vs chain {rpc_top10:.1f}% "
+                "(token accounts, pool vaults included)."
+            )
 
         status = (
             "REVIEW REQUIRED" if warnings
@@ -314,24 +496,25 @@ class SkepticAgent:
             "evidence_gaps": evidence_gaps,
             "cross_checks": cross_checks,
             "notes": notes,
-            "principle": "Sorun tespit edilmemesi güvenliğin kanıtı değildir."
+            "principle": "Finding no issue is not proof of safety.",
         }
 
 
 class AuditorAgent:
     name = "Auditor Agent"
 
-    def run(self, reports):
+    def run(self, reports, ledger=None):
         return {
             "agent": self.name,
-            "source": "CoinGecko Onchain API",
+            "source": "CoinGecko Onchain API + Solana RPC",
+            "evidence_count": len(ledger.items) if ledger else None,
             "network": "Solana",
             "checked_at": datetime.now().astimezone().strftime("%d.%m.%Y %H:%M:%S %Z"),
             "agents_reviewed_count": len(reports),
             "agents_reviewed": [
                 report.get("agent", key) for key, report in reports.items()
             ],
-            "evidence_policy": "Claims must be supported by returned data.",
+            "evidence_policy": "Every figure shown has an evidence id pointing to the endpoint it came from.",
         }
 
 
@@ -340,20 +523,26 @@ class ManagerAgent:
         self.research = ResearchAgent()
         self.liquidity = LiquidityAgent()
         self.security = SecurityAgent()
+        self.holders = HolderAgent()
         self.skeptic = SkepticAgent()
         self.auditor = AuditorAgent()
 
     def investigate(self, data):
+        data = dict(data)
+        ledger = data.setdefault("ledger", EvidenceLedger())
         reports = {}
 
         reports["research"] = self.research.run(data)
         reports["liquidity"] = self.liquidity.run(data)
         reports["security"] = self.security.run(data)
+        reports["holders"] = self.holders.run(data)
 
-        # Skeptic independently challenges the first three reports.
-        reports["skeptic"] = self.skeptic.run(reports)
+        # Skeptic independently challenges the specialist reports and
+        # cross-checks CoinGecko against the chain.
+        reports["skeptic"] = self.skeptic.run(reports, data)
 
         # Auditor records which reports were reviewed.
-        reports["auditor"] = self.auditor.run(reports)
+        reports["auditor"] = self.auditor.run(reports, ledger)
 
+        reports["evidence"] = ledger.as_list()
         return reports
