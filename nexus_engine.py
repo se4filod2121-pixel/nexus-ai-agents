@@ -1,7 +1,14 @@
 import base64
 import os
+
 import requests
 import streamlit as st
+
+try:  # read COINGECKO_API_KEY etc. from a local .env file when present
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 BASE_URL = "https://pro-api.coingecko.com/api/v3"
 
@@ -325,3 +332,33 @@ def verify_pool_membership(mint, pools):
         verified.append(item)
 
     return verified
+
+
+def fetch_new_pools(limit=20):
+    """Newest Solana pools, as (pool name, base token address, created at, reserve)."""
+    key = get_api_key()
+    if not key:
+        return []
+    try:
+        response = requests.get(
+            f"{ONCHAIN_BASE}/new_pools",
+            headers={"x-cg-pro-api-key": key},
+            params={"include": "base_token"},
+            timeout=20,
+        )
+        if response.status_code != 200:
+            return []
+        pools = []
+        for item in response.json().get("data", [])[:limit]:
+            attributes = item.get("attributes", {})
+            base = (item.get("relationships", {}).get("base_token", {}).get("data") or {}).get("id", "")
+            pools.append({
+                "name": attributes.get("name"),
+                "pool_address": attributes.get("address"),
+                "token": base.split("_", 1)[-1] if base else None,
+                "created_at": attributes.get("pool_created_at"),
+                "reserve_usd": attributes.get("reserve_in_usd"),
+            })
+        return [pool for pool in pools if pool["token"]]
+    except (requests.RequestException, ValueError):
+        return []

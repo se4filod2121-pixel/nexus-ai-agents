@@ -1,0 +1,35 @@
+"""One investigation, end to end: fetch data, run the agents, write the memo.
+
+Shared by the Streamlit app and the scout, so both run exactly the same checks.
+"""
+from agents import ManagerAgent
+from memo import write_memo
+from nexus_engine import (
+    fetch_largest_accounts,
+    fetch_solana_mint_info,
+    fetch_token_data,
+    fetch_token_info,
+    fetch_top_holders,
+    verify_pool_membership,
+)
+
+
+def investigate(mint, with_memo=True, with_rpc_holders=True):
+    """Return {"ok": True, "reports": ..., "memo": ...} or {"ok": False, "error": ...}."""
+    mint = mint.strip()
+    result = fetch_token_data(mint)
+    if not result.get("ok"):
+        return {"ok": False, "error": result.get("error", "CoinGecko data could not be loaded.")}
+
+    data = {
+        "mint": mint,
+        "token": result.get("token", {}),
+        "pools": verify_pool_membership(mint, result.get("pools", [])),
+        "mint_info": fetch_solana_mint_info(mint),
+        "token_info": fetch_token_info(mint),
+        "top_holders": fetch_top_holders(mint),
+        "largest_accounts": fetch_largest_accounts(mint) if with_rpc_holders else None,
+    }
+    reports = ManagerAgent().investigate(data)
+    memo = write_memo(reports) if with_memo else None
+    return {"ok": True, "reports": reports, "memo": memo, "token_info": data["token_info"]}
