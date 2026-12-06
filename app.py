@@ -268,6 +268,19 @@ st.caption(
     )
 )
 
+for flagged in liquidity.get("flagged_pools", []):
+    st.warning(
+        f"Flagged pool: {flagged.get('name') or flagged.get('address')} — "
+        + " ".join(flagged.get("reasons", []))
+    )
+excl = liquidity.get("reserve_excluding_flagged_usd")
+if liquidity.get("flagged_pools"):
+    st.caption(
+        "Reserves excluding flagged pools: "
+        + (money(excl) if excl is not None else "no unflagged pool")
+        + ". Flags are heuristics, not proof."
+    )
+
 for index, pool in enumerate(liquidity.get("pools", []), 1):
     with st.expander(f"Pool {index} — {pool.get('name', 'Pool')}"):
         st.write("Adres:", pool.get("address", "Bilinmiyor"))
@@ -282,6 +295,8 @@ with a1:
 with a2:
     st.write("Checked at:", auditor.get("checked_at", "Zaman bilgisi yok"))
     st.write("Reports reviewed:", auditor.get("agents_reviewed_count", "—"))
+
+st.caption("Data by CoinGecko API (Onchain) · Solana RPC for mint authorities")
 
 st.info(
     "NEXUS bir araştırma ve durum tespit aracıdır. "
