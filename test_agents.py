@@ -1,4 +1,4 @@
-"""Run with: python test_agents.py  (no network, no API key needed)."""
+"""Run with: python -m pytest  (no network, no API key needed)."""
 import sys
 import types
 
@@ -9,6 +9,7 @@ except ImportError:  # keep tests runnable without Streamlit installed
 
 from agents import HolderAgent, LiquidityAgent, ManagerAgent, SecurityAgent, SkepticAgent
 from evidence import EvidenceLedger
+from memo import build_context, numbers_in, verify_memo, write_memo
 from unittest import mock
 
 import nexus_engine
@@ -224,14 +225,40 @@ def test_manager_returns_ledger_with_sources():
     assert reports["auditor"]["evidence_count"] == len(reports["evidence"])
 
 
-if __name__ == "__main__":
-    failures = 0
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            try:
-                fn()
-                print("PASS", name)
-            except AssertionError as error:
-                failures += 1
-                print("FAIL", name, error)
-    sys.exit(1 if failures else 0)
+def test_numbers_in_reads_suffixes_and_percentages():
+    values = [v for _, v in numbers_in("Price $1.31M, share 40.78%, 1,015,168 holders, 3.5K")]
+    assert values == [1.31e6, 40.78, 1015168, 3500]
+
+
+def test_verifier_rejects_made_up_numbers_and_unknown_ids():
+    reports = ManagerAgent().investigate({
+        "mint": "M", "token": {"price_usd": "2.5", "market_cap_usd": "1310000"},
+        "pools": [], "mint_info": {"ok": False},
+    })
+    context = build_context(reports)
+    memo = {"verdict": "REVIEW_REQUIRED", "headline": "x", "points": [
+        {"text": "Market cap is $1.31M.", "citations": ["E2"]},
+        {"text": "Market cap is $9.9M.", "citations": ["E2"]},
+        {"text": "Price is $2.50.", "citations": ["E99"]},
+        {"text": "Looks fine.", "citations": []},
+    ]}
+    checked = verify_memo(memo, context)
+    assert [p["text"] for p in checked["points"]] == ["Market cap is $1.31M."]
+    assert len(checked["rejected_points"]) == 3
+    assert checked["grounding_score"] == 25.0
+
+
+def test_rule_based_memo_is_fully_grounded(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    reports = ManagerAgent().investigate({
+        "mint": "M",
+        "token": {"price_usd": "0.5", "market_cap_usd": "5000000", "volume_usd": {"h24": "250000"}, "decimals": 6},
+        "pools": [pool("p1", 2_000_000, 40_000, 200_000), pool("p2", 3_000, 500, 900)],
+        "mint_info": {"ok": True, "mint_authority": "A", "decimals": 6},
+        "token_info": {"holders": {"count": 900, "distribution_percentage": {"top_10": "61.2"}}},
+    })
+    memo = write_memo(reports)
+    assert memo["author"] == "Rule-based writer"
+    assert memo["verdict"] == "HIGH_RISK"
+    assert memo["rejected_points"] == [], memo["rejected_points"]
+    assert memo["grounding_score"] == 100.0
