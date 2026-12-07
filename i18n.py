@@ -37,6 +37,8 @@ TR = {
     "READY": "HAZIR",
     "REPORTED": "RAPORLANDI",
 
+    "Share this report": "Bu raporu paylaş",
+    "Anyone with the link sees a fresh investigation of this token.": "Linki açan herkes bu tokenin güncel incelemesini görür.",
     # --- Track record
     "Track record": "İsabet kaydı",
     "did the radar get it right?": "radar doğru mu çıktı?",
