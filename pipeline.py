@@ -40,4 +40,4 @@ def investigate(mint, with_memo=True, with_rpc_holders=True, exit_sizes=(100, 1_
     }
     reports = ManagerAgent().investigate(data)
     memo = write_memo(reports) if with_memo else None
-    return {"ok": True, "reports": reports, "memo": memo, "token_info": data["token_info"]}
+    return {"ok": True, "reports": reports, "memo": memo, "token_info": data["token_info"], "token": token}

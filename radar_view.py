@@ -14,6 +14,7 @@ import streamlit as st
 
 from agents import short_address
 from scout import scout
+import track_view
 import ui
 
 SHORT = {"HIGH_RISK": "HIGH", "REVIEW_REQUIRED": "REVIEW", "INSUFFICIENT_DATA": "NO DATA", "LOW_RISK_SIGNALS": "LOW"}
@@ -120,6 +121,7 @@ def render(t, money_short, open_investigation):
         ) + "</div>",
         unsafe_allow_html=True,
     )
+    track_view.render(t)
 
     # --- Filters
     f1, f2 = st.columns([3, 2])

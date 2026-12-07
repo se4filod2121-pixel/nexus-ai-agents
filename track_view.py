@@ -1,0 +1,48 @@
+"""Track record card on the radar: what happened to the tokens NEXUS flagged."""
+from datetime import datetime
+
+import pandas as pd
+import streamlit as st
+
+import track
+
+OUTCOME_ICON = {"COLLAPSED": "💀", "FELL": "📉", "HELD": "✅"}
+
+
+def _pct(value):
+    return "—" if value is None else f"{value:.0f}%"
+
+
+def render(t):
+    snapshots, outcomes = track.load_snapshots(), track.load_outcomes()
+    if not snapshots:
+        return
+    s = track.summary(outcomes, snapshots)
+    since = datetime.fromisoformat(s["first_scan"]).strftime("%d %b %H:%M UTC")
+    with st.container(border=True):
+        st.markdown(f"**📈 {t('Track record')}** · {t('did the radar get it right?')}")
+        if not outcomes:
+            st.caption(t("The scout has saved what it said about {n} tokens since {since}. Each is checked again 24 hours after it was flagged; the first results appear here then.").format(
+                n=s["tracked"], since=since))
+            return
+        flagged, others = s["flagged"], s["others"]
+        cols = st.columns(4)
+        cols[0].metric(t("Flagged HIGH or CRITICAL"), flagged["tokens"])
+        cols[1].metric(t("of those, collapsed within ~24 h"), _pct(flagged["collapsed_pct"]),
+                       help=t("Collapsed: price or liquidity down 90% or more, delisted, or no longer sellable."))
+        cols[2].metric(t("Scored LOW or ELEVATED"), others["tokens"])
+        cols[3].metric(t("of those, collapsed within ~24 h"), _pct(others["collapsed_pct"]))
+        st.caption(t("{checked} tokens checked again about 24 hours after the scout flagged them, {waiting} still waiting. Tracking since {since}. Few tokens so far: read it as a sign, not a statistic.").format(
+            checked=s["checked"], waiting=s["waiting"], since=since))
+        with st.expander(t("Every follow-up")):
+            rows = sorted(outcomes, key=lambda o: o["checked_at"], reverse=True)
+            st.dataframe(pd.DataFrame({
+                t("Token"): [o["symbol"] for o in rows],
+                t("Flagged"): [f"{o['band'] or '—'} ({o['score'] if o['score'] is not None else '—'})" for o in rows],
+                t("Outcome"): [f"{OUTCOME_ICON[o['outcome']]} {t(o['outcome'])}" for o in rows],
+                t("Price change"): ["—" if o["price_change_pct"] is None else f"{o['price_change_pct']:+.0f}%" for o in rows],
+                t("Why"): [t(o["reason"]) for o in rows],
+                t("Hours later"): [o["hours_later"] for o in rows],
+                "Mint": [o["mint"] for o in rows],
+            }), hide_index=True, width="stretch")
+            st.caption(t("Prices and liquidity from CoinGecko, sell route from Jupiter, at scan time and again at follow-up. Raw data: docs/track/ in the repository."))

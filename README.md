@@ -103,6 +103,13 @@ Jupiter quote API ────────────────────�
   full investigation on the largest holdings, with the exit test sized to the
   position. It shows the wallet value, how much sits in high-risk tokens, what
   "sell everything now" would return, and unpriced dust as likely spam.
+- **Track record** (`track.py`): every scout run saves what NEXUS said about
+  each token (risk score, price, liquidity, sellable or not). 24 hours later
+  the same tokens are checked again on CoinGecko and Jupiter: did they
+  collapse (price or liquidity down 90%+, delisted, no longer sellable), fall
+  50%+, or hold? The radar shows the result for the tokens NEXUS flagged HIGH
+  or CRITICAL next to the rest, so its warnings can be checked against what
+  happened. Raw data is in [`docs/track/`](docs/track/).
 - **Scout** (`scout.py`): the agent acting on its own. It pulls new or
   trending pools from CoinGecko, skips SOL/USDC/USDT, investigates each new
   token and writes a brief ranked from highest to lowest risk.
@@ -182,12 +189,14 @@ python scout.py --source trending    # trending pools instead
 python scout.py --watch 60           # repeat every hour
 ```
 
-### Runs on its own every day
+### Runs on its own every 6 hours
 
-`.github/workflows/scout.yml` runs the scout daily on GitHub Actions (and on
-demand from the Actions tab). It investigates the newest and the trending
-Solana pools, commits the briefs to [`docs/briefs/`](docs/briefs/), shows them
-in the run summary, and posts to Telegram when those secrets are set. Add the
+`.github/workflows/scout.yml` runs the scout every 6 hours on GitHub Actions
+(and on demand from the Actions tab). It follows up the tokens flagged 24 hours
+earlier, investigates the newest and the trending Solana pools, commits the
+briefs to [`docs/briefs/`](docs/briefs/) and the track record to
+[`docs/track/`](docs/track/), shows the briefs in the run summary, and posts to
+Telegram when those secrets are set. Add the
 keys as repository secrets (Settings → Secrets and variables → Actions):
 `COINGECKO_API_KEY` (required), `ANTHROPIC_API_KEY`, `SOLANA_RPC_URL`,
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (optional).
@@ -228,6 +237,7 @@ pools and the mint's authorities. Built on top of it since then:
 - the Exit agent: Jupiter sell quotes at three sizes, with no-route, exit-trap and costly-exit warnings;
 - the 0–100 risk score with explained factors;
 - the wallet check: every token in a wallet, its exit value and its risk;
+- the track record: a 24-hour follow-up of every token the scout flagged;
 - the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 

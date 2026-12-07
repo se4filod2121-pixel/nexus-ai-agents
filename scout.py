@@ -123,7 +123,7 @@ def send_telegram(results):
     return response.ok
 
 
-def run_once(limit, out_dir, source="new"):
+def run_once(limit, out_dir, source="new", snapshot=False):
     started_at = datetime.now(timezone.utc)
     results = scout(limit, source)
     brief = write_brief(results, started_at, source)
@@ -135,6 +135,9 @@ def run_once(limit, out_dir, source="new"):
         verdict = (result.get("memo") or {}).get("verdict", "NOT_INVESTIGATED")
         counts[verdict] = counts.get(verdict, 0) + 1
     print(f"{len(results)} tokens investigated: {counts}. Brief: {path}")
+    if snapshot:
+        from track import save_snapshot
+        print(f"Snapshot for the track record: {save_snapshot(results, started_at, source)}")
     if send_telegram(results):
         print("Summary sent to Telegram.")
     return path
@@ -151,10 +154,12 @@ def main():
     parser.add_argument("--out", default="briefs", help="folder for the briefs (default briefs/)")
     parser.add_argument("--source", choices=["new", "trending"], default="new",
                         help="newest pools (default) or trending pools")
+    parser.add_argument("--snapshot", action="store_true",
+                        help="also save a snapshot to docs/track/ for the track record")
     parser.add_argument("--watch", type=int, metavar="MINUTES", help="repeat every N minutes")
     args = parser.parse_args()
     while True:
-        run_once(args.limit, Path(args.out), args.source)
+        run_once(args.limit, Path(args.out), args.source, args.snapshot)
         if not args.watch:
             break
         time.sleep(args.watch * 60)
