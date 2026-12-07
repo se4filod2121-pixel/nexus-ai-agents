@@ -1,8 +1,10 @@
-name: Daily scout
+name: Scout
 
-# The scout runs on its own every day: it investigates the newest and the
-# trending Solana pools, commits the briefs to docs/briefs/ and, when the
-# Telegram secrets are set, posts a summary.
+# The scout runs on its own every 6 hours: it first follows up the tokens it
+# flagged 24 hours or more ago (the track record in docs/track/), then
+# investigates the newest and the trending Solana pools, commits the briefs to
+# docs/briefs/ with a snapshot for later follow-up and, when the Telegram
+# secrets are set, posts a summary.
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
 #   COINGECKO_API_KEY   required
@@ -12,12 +14,12 @@ name: Daily scout
 
 on:
   schedule:
-    - cron: "17 13 * * *"   # every day at 13:17 UTC
+    - cron: "17 */6 * * *"   # every 6 hours, at :17
   workflow_dispatch:
     inputs:
       limit:
         description: Tokens per source
-        default: "8"
+        default: "10"
 
 permissions:
   contents: write
@@ -36,7 +38,7 @@ jobs:
       SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      LIMIT: ${{ github.event.inputs.limit || '8' }}
+      LIMIT: ${{ github.event.inputs.limit || '10' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,18 +56,21 @@ jobs:
             exit 1
           fi
 
+      - name: Follow up tokens flagged 24 hours or more ago
+        run: python track.py followup
+
       - name: Run the scout on new and trending pools
         run: |
-          python scout.py --source new --limit "$LIMIT" --out docs/briefs
-          python scout.py --source trending --limit "$LIMIT" --out docs/briefs
+          python scout.py --source new --limit "$LIMIT" --out docs/briefs --snapshot
+          python scout.py --source trending --limit "$LIMIT" --out docs/briefs --snapshot
           ls -t docs/briefs/*.md | head -2 | xargs cat > "$GITHUB_STEP_SUMMARY"
 
       - name: Commit the briefs
         run: |
           git config user.name "nexus-scout[bot]"
           git config user.email "nexus-scout[bot]@users.noreply.github.com"
-          git add -f docs/briefs
+          git add -f docs/briefs docs/track
           git diff --cached --quiet && exit 0
-          git commit -m "Scout briefs $(date -u +%F)"
+          git commit -m "Scout run $(date -u +'%F %H:%M') UTC"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

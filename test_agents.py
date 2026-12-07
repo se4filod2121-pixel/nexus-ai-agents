@@ -456,3 +456,37 @@ def test_safe_error_hides_rpc_key(monkeypatch):
     monkeypatch.delenv("SOLANA_RPC_URL")
     shown = nexus_engine.safe_error(Exception("failed for url: https://x.example/rpc?api-key=abc123&x=1"))
     assert "abc123" not in shown and "api-key=***" in shown
+
+
+def _snap(mint, band, price=1.0, reserve=1000.0, sellable=True, scanned="2026-12-07T00:00:00+00:00"):
+    return {"mint": mint, "symbol": mint.upper(), "source": "new", "scanned_at": scanned, "verdict": "HIGH_RISK",
+            "score": 80, "band": band, "price_usd": price, "reserve_usd": reserve, "decimals": 6, "sellable": sellable}
+
+
+def test_track_classify():
+    import track
+    assert track.classify(_snap("a", "HIGH"), {"ok": False, "listed": False}, None)[0] == "COLLAPSED"
+    assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.05, "reserve_usd": 900}, True)[:2] == ("COLLAPSED", "price -95%")
+    assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.9, "reserve_usd": 50}, True)[0] == "COLLAPSED"
+    assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, False)[0] == "COLLAPSED"
+    assert track.classify(_snap("a", "HIGH", sellable=False), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, False)[0] == "HELD"
+    assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.4, "reserve_usd": None}, True)[0] == "FELL"
+
+
+def test_track_follow_up_and_summary():
+    from datetime import datetime, timezone
+    import track
+    snaps = [_snap("old1", "CRITICAL"), _snap("old2", "LOW"), _snap("fresh", "HIGH", scanned="2026-12-08T06:00:00+00:00")]
+    states = {"old1": {"ok": True, "price_usd": 0.01, "reserve_usd": 10, "decimals": 6},
+              "old2": {"ok": True, "price_usd": 1.2, "reserve_usd": 1100, "decimals": 6}}
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    added, outcomes = track.follow_up(
+        now=now, snapshots=snaps, outcomes=[], state_fn=lambda m: states[m],
+        exit_fn=lambda *a: {"ok": True, "quotes": [{"size_usd": 1000}]}, save=False)
+    assert [o["mint"] for o in added] == ["old1", "old2"]          # "fresh" is under 24 h old
+    assert added[0]["outcome"] == "COLLAPSED" and added[1]["outcome"] == "HELD"
+    again, _ = track.follow_up(now=now, snapshots=snaps, outcomes=outcomes, state_fn=lambda m: 1 / 0, save=False)
+    assert again == []                                              # each token is checked once
+    s = track.summary(outcomes, snaps)
+    assert s["flagged"]["collapsed_pct"] == 100.0 and s["others"]["collapsed_pct"] == 0.0
+    assert s["waiting"] == 1 and s["tracked"] == 3

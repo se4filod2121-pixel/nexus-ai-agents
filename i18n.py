@@ -37,6 +37,34 @@ TR = {
     "READY": "HAZIR",
     "REPORTED": "RAPORLANDI",
 
+    # --- Track record
+    "Track record": "İsabet kaydı",
+    "did the radar get it right?": "radar doğru mu çıktı?",
+    "The scout has saved what it said about {n} tokens since {since}. Each is checked again 24 hours after it was flagged; the first results appear here then.":
+        "Tarayıcı {since} tarihinden beri {n} token hakkında ne dediğini kaydetti. Her token işaretlendikten 24 saat sonra yeniden kontrol edilir; ilk sonuçlar o zaman burada görünür.",
+    "Flagged HIGH or CRITICAL": "YÜKSEK veya KRİTİK işaretlenen",
+    "of those, collapsed within ~24 h": "bunlardan ~24 saatte çöken",
+    "Scored LOW or ELEVATED": "DÜŞÜK veya ORTA puan alan",
+    "Collapsed: price or liquidity down 90% or more, delisted, or no longer sellable.":
+        "Çöktü: fiyat veya likidite %90 ya da daha fazla düştü, listeden çıktı ya da artık satılamıyor.",
+    "{checked} tokens checked again about 24 hours after the scout flagged them, {waiting} still waiting. Tracking since {since}. Few tokens so far: read it as a sign, not a statistic.":
+        "{checked} token, tarayıcı işaretledikten yaklaşık 24 saat sonra yeniden kontrol edildi; {waiting} token sırada. Takip başlangıcı: {since}. Henüz az token var: bunu istatistik değil, bir işaret olarak okuyun.",
+    "Every follow-up": "Tüm takipler",
+    "Flagged": "İşaret",
+    "Outcome": "Sonuç",
+    "Price change": "Fiyat değişimi",
+    "Why": "Neden",
+    "Hours later": "Kaç saat sonra",
+    "COLLAPSED": "ÇÖKTÜ",
+    "FELL": "DÜŞTÜ",
+    "HELD": "AYAKTA",
+    "Prices and liquidity from CoinGecko, sell route from Jupiter, at scan time and again at follow-up. Raw data: docs/track/ in the repository.":
+        "Fiyat ve likidite CoinGecko'dan, satış rotası Jupiter'den; tarama anında ve takipte ayrı ayrı alındı. Ham veri: depoda docs/track/.",
+    "no longer listed on CoinGecko": "artık CoinGecko'da listelenmiyor",
+    "could be sold, now has no sell route": "satılabiliyordu, artık satış rotası yok",
+    "price down less than 50%": "fiyat %50'den az düştü",
+    "no price change measured": "fiyat değişimi ölçülemedi",
+
     # --- Agents
     "Research Agent": "Araştırma Ajanı",
     "Liquidity Agent": "Likidite Ajanı",
@@ -363,6 +391,8 @@ def _list(text, sep):
 
 
 PATTERNS = [
+    (r"price ([+-]\d+)%", lambda m: f"fiyat %{m[1]}"),
+    (r"liquidity ([+-]\d+)%", lambda m: f"likidite %{m[1]}"),
     (r"Pool (.+?) \((\S+)\) flagged: (.+?)(?: It holds ([\d.]+%) of verified reserves, so it is not counted as a warning\.)?",
      lambda m: f"{m[1]} ({m[2]}) havuzu işaretlendi: {tr(m[3])}"
                + (f" Doğrulanmış rezervlerdeki payı {m[4]} olduğu için uyarı sayılmadı." if m[4] else "")),

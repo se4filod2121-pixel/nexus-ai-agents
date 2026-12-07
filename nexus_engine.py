@@ -527,3 +527,32 @@ def fetch_token_prices(mints):
         except (requests.RequestException, ValueError, TypeError):
             continue
     return prices
+
+
+def fetch_token_state(mint):
+    """Price, total reserve and decimals now, in one CoinGecko call (for follow-ups).
+
+    {"ok": True, "price_usd", "reserve_usd", "decimals"}, or {"ok": False, "listed": False}
+    when CoinGecko no longer knows the token, or {"ok": False, "error"} on other failures.
+    """
+    key = get_api_key()
+    if not key:
+        return {"ok": False, "error": "CoinGecko API key is not set (COINGECKO_API_KEY)."}
+    try:
+        response = requests.get(f"{ONCHAIN_BASE}/tokens/{mint}", headers={"x-cg-pro-api-key": key}, timeout=20)
+        if response.status_code == 404:
+            return {"ok": False, "listed": False}
+        if response.status_code != 200:
+            return {"ok": False, "error": f"CoinGecko API returned HTTP {response.status_code}"}
+        token = (response.json().get("data") or {}).get("attributes") or {}
+
+        def number(value):
+            try:
+                return float(value) if value is not None else None
+            except (TypeError, ValueError):
+                return None
+
+        return {"ok": True, "price_usd": number(token.get("price_usd")),
+                "reserve_usd": number(token.get("total_reserve_in_usd")), "decimals": token.get("decimals")}
+    except (requests.RequestException, ValueError) as error:
+        return {"ok": False, "error": safe_error(error)}
