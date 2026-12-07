@@ -142,6 +142,12 @@ def money_short(value):
     for limit, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
         if abs(amount) >= limit:
             return f"${amount / limit:,.2f}{suffix}"
+    if 0 < amount < 0.0001:
+        # $0.00000183 -> $0.0₅183: the subscript counts the zeros after "0.".
+        digits = f"{amount:.12f}".split(".")[1]
+        zeros = len(digits) - len(digits.lstrip("0"))
+        significant = digits[zeros:zeros + 4].rstrip("0") or "0"
+        return f"$0.0{str(zeros).translate(str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉'))}{significant}"
     return money(amount)
 
 DEX_NAMES = {
@@ -337,7 +343,7 @@ for index, (symbol_icon, agent_name, key, _) in enumerate(AGENT_CARDS):
 ev = research.get("evidence", {})
 st.markdown("### 📊 Market Overview")
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("PRICE", money(findings.get("price_usd")), help=source_help(ev.get("price_usd"), ledger))
+c1.metric("PRICE", money_short(findings.get("price_usd")), help=source_help(ev.get("price_usd"), ledger))
 c2.metric("MARKET CAP", money_short(findings.get("market_cap_usd")), help=source_help(ev.get("market_cap_usd"), ledger))
 c3.metric("FDV", money_short(findings.get("fdv_usd")), help=source_help(ev.get("fdv_usd"), ledger))
 c4.metric("24H VOLUME", money_short(findings.get("volume_24h_usd")), help=source_help(ev.get("volume_24h_usd"), ledger))
