@@ -171,6 +171,18 @@ def write_memo_with_rules(reports, context):
             ),
             "citations": cite("Verified pools (top 10 by 24h volume)", "Reported reserves, verified pools (USD)"),
         })
+    if show("7-day price change") or show("30-day price change"):
+        moves = [
+            f"{show(label)} over {span}" for label, span in
+            (("7-day price change", "7 days"), ("30-day price change", "30 days")) if show(label)
+        ]
+        text = "Price moved " + " and ".join(moves) + "."
+        if show("Drop from the 30-day high"):
+            text += f" Change from the 30-day high: {show('Drop from the 30-day high')}."
+        points.append({
+            "text": text,
+            "citations": cite("7-day price change", "30-day price change", "Drop from the 30-day high"),
+        })
     if show("Top 10 holders' share of supply"):
         points.append({
             "text": "The top 10 holders own " + show("Top 10 holders' share of supply") + " of supply.",

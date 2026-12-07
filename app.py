@@ -376,6 +376,23 @@ c2.metric(t("MARKET CAP"), money_short(findings.get("market_cap_usd")), help=sou
 c3.metric(t("FDV"), money_short(findings.get("fdv_usd")), help=source_help(ev.get("fdv_usd"), ledger))
 c4.metric(t("24H VOLUME"), money_short(findings.get("volume_24h_usd")), help=source_help(ev.get("volume_24h_usd"), ledger))
 
+history = research.get("history") or {}
+if history.get("ok"):
+    st.markdown(f"#### 📈 {t('Price history')}")
+    def pct(value):
+        return f"{value:+.2f}%" if value is not None else t("No data")
+    p1, p2, p3, p4 = st.columns(4)
+    p1.metric(t("7D CHANGE"), pct(history.get("change_7d_pct")), help=source_help(ev.get("change_7d_pct"), ledger))
+    p2.metric(t("30D CHANGE"), pct(history.get("change_30d_pct")), help=source_help(ev.get("change_30d_pct"), ledger))
+    p3.metric(t("FROM 30D HIGH"), pct(history.get("drawdown_pct")), help=source_help(ev.get("drawdown_pct"), ledger))
+    p4.metric(t("DAYS OF HISTORY"), history.get("days"), help=source_help(ev.get("history_days"), ledger))
+    chart = pd.DataFrame(
+        [(pd.to_datetime(ts, unit="s"), close) for ts, close in history["closes"]],
+        columns=["date", "USD"],
+    ).set_index("date")
+    st.line_chart(chart, height=220, color="#55e6d0")
+    st.caption(t("Daily close in the main verified pool (CoinGecko OHLCV)."))
+
 # --- Risk
 st.markdown(f"### 🛡️ {t('Risk & Evidence')}")
 left, right = st.columns([1, 1])

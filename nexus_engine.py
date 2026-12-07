@@ -365,3 +365,32 @@ def fetch_new_pools(limit=20, kind="new_pools"):
         return [pool for pool in pools if pool["token"]]
     except (requests.RequestException, ValueError):
         return []
+
+
+def fetch_price_history(pool_address, mint, days=31):
+    """Daily closes for the token in one pool, oldest first.
+
+    Uses CoinGecko's pool OHLCV with token=<mint>, so the price is the
+    token's even when it is the quote side of the pool. Returns
+    {"ok": True, "pool": address, "closes": [(unix_ts, close), ...]} or
+    {"ok": False, "error": ...}.
+    """
+    key = get_api_key()
+    if not key or not pool_address:
+        return {"ok": False, "error": "No API key or pool for price history."}
+    try:
+        response = requests.get(
+            f"{ONCHAIN_BASE}/pools/{pool_address}/ohlcv/day",
+            headers={"x-cg-pro-api-key": key},
+            params={"limit": days, "currency": "usd", "token": mint},
+            timeout=20,
+        )
+        if response.status_code != 200:
+            return {"ok": False, "error": f"CoinGecko API returned HTTP {response.status_code}"}
+        rows = (response.json().get("data") or {}).get("attributes", {}).get("ohlcv_list") or []
+        closes = sorted((int(row[0]), float(row[4])) for row in rows if len(row) >= 5 and row[4])
+        if not closes:
+            return {"ok": False, "error": "No price history for this pool yet."}
+        return {"ok": True, "pool": pool_address, "closes": closes}
+    except (requests.RequestException, ValueError, TypeError) as error:
+        return {"ok": False, "error": str(error)}

@@ -46,9 +46,12 @@ Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze a
   timestamp. The UI shows the id next to every metric, and the full ledger is
   at the bottom of each result.
 - **Skeptic agent**: compares CoinGecko with the chain (decimals, mint
-  authority, freeze authority, total supply, top-10 share) and raises
+  authority, freeze authority, total supply, top-10 share), checks CoinGecko's
+  own figures against each other (market cap above FDV, live price against the
+  latest daily close) and raises
   warnings such as thin liquidity, a pool only minutes old, an active mint
-  authority or concentrated supply. Known issuer stablecoins (USDC, USDT,
+  authority, concentrated supply, a sharp 7-day pump or a deep fall from the
+  30-day high. Known issuer stablecoins (USDC, USDT,
   PYUSD) are recognised, so their issuer controls are explained, not
   flagged as a rug risk.
 - **Memo agent** (`memo.py`): with `ANTHROPIC_API_KEY` set, Claude writes the
@@ -75,6 +78,7 @@ CoinGecko onchain data is the core of every investigation (Solana network id
 | `GET /onchain/networks/solana/pools/{address}` | confirms each pool really contains the token (base or quote) |
 | `GET /onchain/networks/solana/tokens/{address}/info` | holder count and distribution, GeckoTerminal score, mint/freeze authority, honeypot flag, developer holdings |
 | `GET /onchain/networks/solana/tokens/{address}/top_holders` | largest holders and their share of supply |
+| `GET /onchain/networks/solana/pools/{address}/ohlcv/day` | 31 days of daily closes in the main pool: 7-day and 30-day change, drop from the 30-day high, and a check of the live price |
 | `GET /onchain/networks/solana/new_pools` | newest pools, for the scout and the "Newest Solana pool" button |
 | `GET /onchain/networks/solana/trending_pools` | trending pools, for `scout.py --source trending` |
 
@@ -131,6 +135,16 @@ python scout.py --source trending    # trending pools instead
 python scout.py --watch 60           # repeat every hour
 ```
 
+### Runs on its own every day
+
+`.github/workflows/scout.yml` runs the scout daily on GitHub Actions (and on
+demand from the Actions tab). It investigates the newest and the trending
+Solana pools, commits the briefs to [`docs/briefs/`](docs/briefs/), shows them
+in the run summary, and posts to Telegram when those secrets are set. Add the
+keys as repository secrets (Settings → Secrets and variables → Actions):
+`COINGECKO_API_KEY` (required), `ANTHROPIC_API_KEY`, `SOLANA_RPC_URL`,
+`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (optional).
+
 Run the tests (no network or keys needed):
 
 ```bash
@@ -160,7 +174,9 @@ pools and the mint's authorities. Built on top of it since then:
 - Token-2022 extension checks and issuer-stablecoin handling in the Security agent;
 - CoinGecko-vs-chain cross-checks, thin-liquidity and new-pool warnings in the Skeptic agent;
 - the Memo agent (Claude with structured output, or rules) and the grounding verifier;
-- the scout over new and trending pools, with briefs and Telegram;
+- 30-day price history from pool OHLCV, with pump and drawdown warnings;
+- data-consistency checks (market cap vs FDV, live price vs daily close);
+- the scout over new and trending pools, with briefs and Telegram, running daily on GitHub Actions;
 - the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 

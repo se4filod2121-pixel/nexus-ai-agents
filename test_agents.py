@@ -320,3 +320,36 @@ def test_turkish_translation_keeps_numbers():
     assert tr(combined) == ("CoinGecko ile Solana zinciri karşılaştırmaları: 10 eşleşen havuzun rezerv verisi incelendi; "
                             "Mint yetkisi: CoinGecko ve zincir aynı bilgiyi veriyor (iptal edilmiş).")
     assert tr("Something the translator has never seen.") == "Something the translator has never seen."
+
+
+def _history(closes):
+    return {"ok": True, "pool": "P", "closes": [(86400 * i, c) for i, c in enumerate(closes)]}
+
+
+def test_price_history_figures_and_warnings():
+    from agents import ResearchAgent
+    data = {"token": {"price_usd": "1.0", "market_cap_usd": "200", "fdv_usd": "100"},
+            "price_history": _history([0.1] * 23 + [4.0] * 3 + [0.2] * 4 + [1.0]),
+            "ledger": __import__("evidence").EvidenceLedger()}
+    research = ResearchAgent().run(data)
+    history = research["history"]
+    assert history["days"] == 31
+    assert round(history["change_7d_pct"]) == round((1.0 / 4.0 - 1) * 100)
+    assert round(history["change_30d_pct"]) == 900
+    assert round(history["drawdown_pct"]) == -75
+    report = SkepticAgent().run({"research": research, "liquidity": {}, "security": {"mint_info": {"ok": True}}})
+    assert any("below its 30-day high" in w for w in report["warnings"]), report
+    assert any(n.startswith("Inconsistent data: market cap ($200.00) is larger than FDV ($100.00)") for n in report["notes"])
+    assert any("latest daily close" in c for c in report["cross_checks"]), report
+
+
+def test_sharp_rise_is_a_warning_and_missing_history_is_a_gap():
+    from agents import ResearchAgent
+    from evidence import EvidenceLedger
+    research = ResearchAgent().run({"token": {"price_usd": "5"}, "ledger": EvidenceLedger(),
+                                    "price_history": _history([1.0] * 24 + [5.0] * 7)})
+    report = SkepticAgent().run({"research": research, "liquidity": {}, "security": {"mint_info": {"ok": True}}})
+    assert any("rose 400.0% in 7 days" in w for w in report["warnings"]), report
+    research = ResearchAgent().run({"token": {"price_usd": "5"}, "ledger": EvidenceLedger(), "price_history": None})
+    report = SkepticAgent().run({"research": research, "liquidity": {}, "security": {"mint_info": {"ok": True}}})
+    assert "Price history is not available." in report["evidence_gaps"]
