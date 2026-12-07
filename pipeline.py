@@ -6,6 +6,7 @@ from agents import ManagerAgent
 from memo import write_memo
 from nexus_engine import (
     fetch_largest_accounts,
+    fetch_price_history,
     fetch_solana_mint_info,
     fetch_token_data,
     fetch_token_info,
@@ -21,10 +22,13 @@ def investigate(mint, with_memo=True, with_rpc_holders=True):
     if not result.get("ok"):
         return {"ok": False, "error": result.get("error", "CoinGecko data could not be loaded.")}
 
+    pools = verify_pool_membership(mint, result.get("pools", []))
+    main_pool = next((pool for pool in pools if pool.get("token_match") is True), None)
     data = {
         "mint": mint,
         "token": result.get("token", {}),
-        "pools": verify_pool_membership(mint, result.get("pools", [])),
+        "pools": pools,
+        "price_history": fetch_price_history(main_pool.get("address") if main_pool else None, mint),
         "mint_info": fetch_solana_mint_info(mint),
         "token_info": fetch_token_info(mint),
         "top_holders": fetch_top_holders(mint),

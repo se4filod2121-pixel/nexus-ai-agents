@@ -1,0 +1,71 @@
+name: Daily scout
+
+# The scout runs on its own every day: it investigates the newest and the
+# trending Solana pools, commits the briefs to docs/briefs/ and, when the
+# Telegram secrets are set, posts a summary.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   COINGECKO_API_KEY   required
+#   ANTHROPIC_API_KEY   optional, Claude writes the memos
+#   SOLANA_RPC_URL      optional, your own RPC
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   optional
+
+on:
+  schedule:
+    - cron: "17 13 * * *"   # every day at 13:17 UTC
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Tokens per source
+        default: "8"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scout
+  cancel-in-progress: false
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      LIMIT: ${{ github.event.inputs.limit || '8' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check the CoinGecko key is set
+        run: |
+          if [ -z "$COINGECKO_API_KEY" ]; then
+            echo "::error::Add the COINGECKO_API_KEY repository secret to run the scout."
+            exit 1
+          fi
+
+      - name: Run the scout on new and trending pools
+        run: |
+          python scout.py --source new --limit "$LIMIT" --out docs/briefs
+          python scout.py --source trending --limit "$LIMIT" --out docs/briefs
+          ls -t docs/briefs/*.md | head -2 | xargs cat > "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the briefs
+        run: |
+          git config user.name "nexus-scout[bot]"
+          git config user.email "nexus-scout[bot]@users.noreply.github.com"
+          git add -f docs/briefs
+          git diff --cached --quiet && exit 0
+          git commit -m "Scout briefs $(date -u +%F)"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

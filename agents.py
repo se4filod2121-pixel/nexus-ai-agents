@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 
-from evidence import EvidenceLedger
+from evidence import EvidenceLedger, format_value
 
 CG_TOKEN = "CoinGecko GET /onchain/networks/solana/tokens/{address}"
 CG_POOLS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/pools"
+CG_OHLCV = "CoinGecko GET /onchain/networks/solana/pools/{pool}/ohlcv/day"
 CG_INFO = "CoinGecko GET /onchain/networks/solana/tokens/{address}/info"
 CG_HOLDERS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/top_holders"
 RPC_MINT = "Solana RPC getAccountInfo (mint account)"
@@ -65,7 +66,39 @@ class ResearchAgent:
             "fdv_usd": record(data, "Fully diluted valuation (USD)", fields["fdv_usd"], CG_TOKEN, "usd"),
             "volume_24h_usd": record(data, "24h token volume (USD)", fields["volume_24h_usd"], CG_TOKEN, "usd"),
         }
-        return {"agent": self.name, "findings": fields, "evidence": evidence}
+        history = self.price_history(data, evidence)
+        return {"agent": self.name, "findings": fields, "evidence": evidence, "history": history}
+
+    @staticmethod
+    def price_history(data, evidence):
+        """7-day and 30-day change and the drop from the 30-day high, from daily closes."""
+        raw = data.get("price_history") or {}
+        closes = [close for _, close in raw.get("closes", [])]
+        if not raw.get("ok") or len(closes) < 2:
+            return {"ok": False, "error": raw.get("error", "No price history.")}
+        last = closes[-1]
+
+        def change(days):
+            if len(closes) <= days or not closes[-1 - days]:
+                return None
+            return (last / closes[-1 - days] - 1) * 100
+
+        high = max(closes)
+        history = {
+            "ok": True,
+            "days": len(closes),
+            "closes": raw["closes"],
+            "change_7d_pct": change(7),
+            "change_30d_pct": change(30),
+            "drawdown_pct": (last / high - 1) * 100 if high else None,
+        }
+        evidence["history_days"] = record(data, "Days of daily price history", len(closes), CG_OHLCV, "count")
+        if history["change_7d_pct"] is not None:
+            evidence["change_7d_pct"] = record(data, "7-day price change", history["change_7d_pct"], CG_OHLCV, "pct")
+        if history["change_30d_pct"] is not None:
+            evidence["change_30d_pct"] = record(data, "30-day price change", history["change_30d_pct"], CG_OHLCV, "pct")
+        evidence["drawdown_pct"] = record(data, "Drop from the 30-day high", history["drawdown_pct"], CG_OHLCV, "pct")
+        return history
 
 
 
@@ -351,6 +384,9 @@ class SkepticAgent:
     THIN_LIQUIDITY_USD = 50_000
     NEW_POOL_DAYS = 1
     MINOR_POOL_SHARE = 5.0     # % of verified reserves below which a flagged pool is only a note
+    DRAWDOWN_WARNING = -70.0   # % drop from the 30-day high that raises a warning
+    PUMP_WARNING = 300.0       # % rise in 7 days that raises a warning
+    PRICE_CLOSE_TOLERANCE = 15.0  # % gap allowed between the live price and today's daily close
 
     def run(self, reports, data=None):
         data = data or {}
@@ -502,6 +538,41 @@ class SkepticAgent:
                 f"Top 10 share: CoinGecko {cg_top10:.1f}% (owners) vs chain {rpc_top10:.1f}% "
                 "(token accounts, pool vaults included)."
             )
+
+        # Cross-check 5: market cap and FDV. Market cap counts circulating
+        # supply, FDV the total, so market cap above FDV means the figures
+        # describe different supplies (often other chains) or one is stale.
+        mcap, fdv = research.get("market_cap_usd"), research.get("fdv_usd")
+        if mcap and fdv:
+            usd = lambda value: format_value({"value": value, "unit": "usd"})
+            if mcap > fdv * 1.01:
+                notes.append(
+                    f"Inconsistent data: market cap ({usd(mcap)}) is larger than FDV ({usd(fdv)}). "
+                    "Market cap likely counts supply on other chains or is stale; "
+                    "do not compare it with Solana-only figures."
+                )
+            else:
+                cross_checks.append("Market cap is not above FDV, as expected.")
+
+        # Cross-check 6: live price against the latest daily close from pool OHLCV.
+        history = reports.get("research", {}).get("history") or {}
+        price = research.get("price_usd")
+        if history.get("ok"):
+            last_close = history["closes"][-1][1]
+            if price and last_close:
+                gap = abs(price - last_close) / price * 100
+                if gap <= self.PRICE_CLOSE_TOLERANCE:
+                    cross_checks.append(f"Token price agrees with the latest daily close in its main pool (gap {gap:.1f}%).")
+                else:
+                    notes.append(f"Token price differs from the latest daily close in its main pool by {gap:.1f}%.")
+            drawdown = history.get("drawdown_pct")
+            if drawdown is not None and drawdown <= self.DRAWDOWN_WARNING:
+                warnings.append(f"Price is {abs(drawdown):.1f}% below its 30-day high.")
+            rise = history.get("change_7d_pct")
+            if rise is not None and rise >= self.PUMP_WARNING:
+                warnings.append(f"Price rose {rise:.1f}% in 7 days; moves this sharp often reverse.")
+        else:
+            evidence_gaps.append("Price history is not available.")
 
         status = (
             "REVIEW REQUIRED" if warnings

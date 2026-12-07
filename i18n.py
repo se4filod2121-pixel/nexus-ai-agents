@@ -207,6 +207,18 @@ TR = {
     "Largest single holder's share": "En büyük tek sahibin payı",
     "Developer wallet's share": "Geliştirici cüzdanının payı",
     "Top 10 token accounts' share (on-chain)": "İlk 10 token hesabının payı (zincir üstü)",
+    "Days of daily price history": "Günlük fiyat geçmişi (gün)",
+    "7-day price change": "7 günlük fiyat değişimi",
+    "30-day price change": "30 günlük fiyat değişimi",
+    "Drop from the 30-day high": "30 günlük zirveye göre değişim",
+    "Price history is not available.": "Fiyat geçmişi mevcut değil.",
+    "Market cap is not above FDV, as expected.": "Piyasa değeri beklendiği gibi FDV'nin üzerinde değil.",
+    "Price history": "Fiyat geçmişi",
+    "7D CHANGE": "7G DEĞİŞİM",
+    "30D CHANGE": "30G DEĞİŞİM",
+    "FROM 30D HIGH": "30G ZİRVEYE GÖRE",
+    "DAYS OF HISTORY": "GEÇMİŞ (GÜN)",
+    "Daily close in the main verified pool (CoinGecko OHLCV).": "Ana doğrulanmış havuzdaki günlük kapanış (CoinGecko OHLCV).",
     "yes": "evet", "no": "hayır", "unknown": "bilinmiyor", "none": "yok",
 }
 
@@ -266,6 +278,20 @@ PATTERNS = [
      lambda m: f"{m[1]}, {m[2]} tarafından çıkarılan bilinen bir stablecoin (tam mint adresiyle eşleşti). "
                "Burada aktif mint ve dondurma yetkisi beklenen bir durum: ihraççı arzı basar ve yakar, "
                "yasal kararlar için hesapları dondurabilir."),
+    (r"Inconsistent data: market cap \((\S+)\) is larger than FDV \((\S+)\)\. Market cap likely counts supply on "
+     r"other chains or is stale; do not compare it with Solana-only figures\.",
+     lambda m: f"Tutarsız veri: piyasa değeri ({m[1]}) FDV'den ({m[2]}) büyük. Piyasa değeri büyük olasılıkla "
+               "başka zincirlerdeki arzı da sayıyor ya da güncel değil; yalnızca Solana'ya ait rakamlarla karşılaştırmayın."),
+    (r"Token price agrees with the latest daily close in its main pool \(gap (\S+)\)\.",
+     lambda m: f"Token fiyatı ana havuzdaki son günlük kapanışla uyuşuyor (fark {m[1]})."),
+    (r"Token price differs from the latest daily close in its main pool by (\S+)\.",
+     lambda m: f"Token fiyatı ana havuzdaki son günlük kapanıştan {m[1]} farklı."),
+    (r"Price is (\S+) below its 30-day high\.", lambda m: f"Fiyat 30 günlük zirvesinin {m[1]} altında."),
+    (r"Price rose (\S+) in 7 days; moves this sharp often reverse\.",
+     lambda m: f"Fiyat 7 günde {m[1]} yükseldi; bu kadar sert hareketler çoğu zaman geri döner."),
+    (r"Price moved (\S+) over 7 days(?: and (\S+) over 30 days)?\.(?: Change from the 30-day high: (\S+)\.)?",
+     lambda m: f"Fiyat 7 günde {m[1]}" + (f", 30 günde {m[2]}" if m[2] else "") + " değişti."
+               + (f" 30 günlük zirveye göre değişim: {m[3]}." if m[3] else "")),
     # Rule-based memo points
     (r"Trades at (\S+) with (\S+) of 24h volume\.",
      lambda m: f"{m[1]} fiyatından işlem görüyor; 24 saatlik hacim {m[2]}."),
