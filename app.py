@@ -235,6 +235,12 @@ st.markdown(f"""
 VIEWS = {"radar": "📡 Radar", "investigate": "🔎 Investigate", "wallet": "👛 Wallet"}
 if "view" not in st.session_state:
     st.session_state["view"] = st.query_params.get("view") if st.query_params.get("view") in VIEWS else "radar"
+    # Shareable links: ?mint=<token> opens that investigation, ?wallet=<address> that wallet check.
+    if st.query_params.get("mint"):
+        st.session_state.update(view="investigate", mint_input=st.query_params["mint"].strip(), run_now=True)
+    elif st.query_params.get("wallet"):
+        st.session_state.update(view="wallet", wallet_owner=st.query_params["wallet"].strip(),
+                                wallet_input=st.query_params["wallet"].strip())
 
 def open_investigation(mint):
     st.session_state["mint_input"] = mint
@@ -245,6 +251,9 @@ view = st.segmented_control(
     "View", list(VIEWS), format_func=lambda v: t(VIEWS[v]), key="view",
     label_visibility="collapsed", width="stretch",
 ) or "radar"
+for param, owner_view in (("mint", "investigate"), ("wallet", "wallet")):
+    if view != owner_view and param in st.query_params:
+        del st.query_params[param]
 if view in ("radar", "wallet"):
     (radar_view if view == "radar" else wallet_view).render(t, money_short, open_investigation)
     st.caption(
@@ -288,6 +297,7 @@ if submitted or st.session_state.pop("run_now", False):
             st.error(t(outcome.get("error")))
             st.stop()
         st.session_state["nexus"] = outcome
+        st.query_params["mint"] = mint.strip()
 
 AGENT_CARDS = [
     ("🔎", "Research Agent", "research", "Price, market cap and volume"),
@@ -342,6 +352,10 @@ name = findings.get("name") or t("Unknown token")
 symbol = str(findings.get("symbol") or "—").upper()
 st.markdown(f"## {escape(str(name))} ({escape(symbol)})")
 st.caption(f"Mint `{findings.get('address') or ''}`")
+with st.popover(f"🔗 {t('Share this report')}"):
+    base = (st.context.url or "").split("?")[0]
+    st.code(f"{base}?mint={findings.get('address') or ''}" + ("&lang=tr" if lang == "tr" else ""), language=None)
+    st.caption(t("Anyone with the link sees a fresh investigation of this token."))
 
 # --- Memo first: the answer, then the evidence behind it.
 verdict = memo.get("verdict", "INSUFFICIENT_DATA")

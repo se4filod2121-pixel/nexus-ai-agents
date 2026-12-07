@@ -28,6 +28,7 @@ def render(t, money_short, open_investigation):
         submitted = st.form_submit_button(f"👛 {t('CHECK WALLET')}", width="stretch")
     if submitted:
         st.session_state["wallet_owner"] = owner.strip()
+        st.query_params["wallet"] = owner.strip()
     owner = st.session_state.get("wallet_owner")
     if not owner:
         st.info(t("Tip: paste your own wallet to see which of your tokens carry the most risk and what you would get if you sold them now."))
