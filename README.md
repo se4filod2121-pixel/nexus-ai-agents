@@ -17,6 +17,8 @@ trending) Solana pools and writes a ranked daily brief, optionally to Telegram.
 
 Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
+**Live app: [nexus-solana.streamlit.app](https://nexus-solana.streamlit.app)** ([Türkçe](https://nexus-solana.streamlit.app/?lang=tr))
+
 ![Radar: the scout's live screening queue](docs/radar.png)
 
 **Can you get out?** A token minutes old: Jupiter finds no sell route, so the
