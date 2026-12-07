@@ -1,11 +1,11 @@
 # Submission kit: Long Tail, AI Agents track
 
-Answers for the Superteam Earn form and the demo video. Fill in the two links
+Answers for the Superteam Earn form and the demo video. Fill in the video link
 marked TODO before submitting (deadline 15 Dec, 23:59 UTC).
 
 ## Links
 
-- Live app: TODO (Streamlit Community Cloud URL)
+- Live app: https://nexus-solana.streamlit.app (Turkish: https://nexus-solana.streamlit.app/?lang=tr)
 - Repo: https://github.com/se4filod2121-pixel/nexus-ai-agents
 - Demo video (≤ 3 min, public link): TODO
 
@@ -100,7 +100,7 @@ benchmark the exit test is measured against.
 ## Before submitting
 
 - [ ] Analyst key claimed (form closes 12 Dec, 23:59 UTC) and set as `COINGECKO_API_KEY`
-- [ ] App deployed, keys only in Streamlit secrets, live link above
+- [x] App deployed, keys only in Streamlit secrets, live link above
 - [ ] Demo video uploaded (YouTube, Loom or X), viewable by link
 - [ ] Optional: build-in-public post on X tagging @coingecko_api and @superteam
 - [ ] Submitted on Superteam Earn, AI Agents track only
