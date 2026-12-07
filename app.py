@@ -11,6 +11,7 @@ from memo import write_memo
 from nexus_engine import fetch_new_pools
 from pipeline import investigate
 import radar_view
+import wallet_view
 import ui
 
 st.set_page_config(
@@ -231,9 +232,9 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 # --- Two views: the scout's radar over new pools, and one token in depth.
-VIEWS = {"radar": "📡 Radar", "investigate": "🔎 Investigate"}
+VIEWS = {"radar": "📡 Radar", "investigate": "🔎 Investigate", "wallet": "👛 Wallet"}
 if "view" not in st.session_state:
-    st.session_state["view"] = "investigate" if st.query_params.get("view") == "investigate" else "radar"
+    st.session_state["view"] = st.query_params.get("view") if st.query_params.get("view") in VIEWS else "radar"
 
 def open_investigation(mint):
     st.session_state["mint_input"] = mint
@@ -244,8 +245,8 @@ view = st.segmented_control(
     "View", list(VIEWS), format_func=lambda v: t(VIEWS[v]), key="view",
     label_visibility="collapsed", width="stretch",
 ) or "radar"
-if view == "radar":
-    radar_view.render(t, money_short, open_investigation)
+if view in ("radar", "wallet"):
+    (radar_view if view == "radar" else wallet_view).render(t, money_short, open_investigation)
     st.caption(
         f"{t('Data provided by')} [CoinGecko](https://www.coingecko.com/en/api) · "
         f"{t('on-chain checks via Solana RPC')} · {t('memo by Claude when configured')}"

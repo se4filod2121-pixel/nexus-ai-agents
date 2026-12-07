@@ -11,6 +11,7 @@ import os
 import re
 
 from evidence import format_value
+from risk import OTHER_WARNING_POINTS, WARNING_POINTS
 
 MODEL = "claude-opus-5-5"
 
@@ -45,8 +46,9 @@ has listed warnings, evidence gaps, cross-checks and notes (ids F1, F2, ...).
 
 Write a short memo for a trader deciding whether to look closer at this token:
 - verdict: LOW_RISK_SIGNALS only if there are no warnings; HIGH_RISK if there \
-are serious warnings (honeypot, active mint authority on a non-issuer token, \
-extreme concentration, thin liquidity on a new pool); INSUFFICIENT_DATA if key \
+are serious warnings (no sell route or an exit trap in the Jupiter sell test, \
+honeypot, active mint authority on a non-issuer token, extreme concentration, \
+thin liquidity on a new pool); INSUFFICIENT_DATA if key \
 evidence is missing; otherwise REVIEW_REQUIRED.
 - headline: one sentence, no numbers.
 - points: 3 to 6 points, most important first. Each point is one or two \
@@ -152,7 +154,11 @@ def write_memo_with_rules(reports, context):
         return by_label[label]["display"] if label in by_label else None
 
     points = []
-    warnings = [f for f in findings if f["kind"] == "warnings"]
+    # Most serious first, by the same weights as the risk score.
+    warnings = sorted(
+        (f for f in findings if f["kind"] == "warnings"),
+        key=lambda f: -next((points for key, _, points in WARNING_POINTS if key in f["text"]), OTHER_WARNING_POINTS),
+    )
     gaps = [f for f in findings if f["kind"] == "evidence_gaps"]
     for finding in warnings[:3]:
         points.append({"text": finding["text"], "citations": [finding["id"]]})

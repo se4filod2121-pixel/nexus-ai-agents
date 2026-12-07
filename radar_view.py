@@ -204,17 +204,26 @@ def render(t, money_short, open_investigation):
     if selected is None:
         return
     result = by_mint[selected["mint"]]
+    token_detail(result, t, open_investigation, key="radar_open",
+                 footer=f"{t('pool')} {short_address(result['pool'].get('pool_address'))}")
+
+
+def token_detail(result, t, open_investigation, key, footer=""):
+    """Verdict, risk card and the first memo points of one investigated token."""
     memo = result.get("memo") or {}
-    icon, color, label = VERDICT_STYLE.get(selected["verdict"], VERDICT_STYLE["INSUFFICIENT_DATA"])
+    findings = result["reports"].get("research", {}).get("findings", {})
+    mint = findings.get("address") or result.get("mint") or ""
+    verdict = memo.get("verdict", "INSUFFICIENT_DATA")
+    icon, _, label = VERDICT_STYLE.get(verdict, VERDICT_STYLE["INSUFFICIENT_DATA"])
     mt = t if memo.get("language", "en") == "en" else (lambda text: text)
     with st.container(border=True):
         h1, h2 = st.columns([3, 1])
-        h1.markdown(f"#### {escape(str(selected['name']))} ({escape(selected['symbol'])})")
-        h1.caption(f"Mint `{selected['mint']}`")
-        h2.button(f"🔎 {t('Full investigation')}", width="stretch", key="radar_open",
-                  on_click=open_investigation, args=(selected["mint"],))
+        h1.markdown(f"#### {escape(str(findings.get('name') or '?'))} ({escape(str(findings.get('symbol') or '?').upper())})")
+        h1.caption(f"Mint `{mint}`")
+        h2.button(f"🔎 {t('Full investigation')}", width="stretch", key=key,
+                  on_click=open_investigation, args=(mint,))
         st.markdown(
-            f'<div class="verdict verdict-{escape(selected["verdict"])}">'
+            f'<div class="verdict verdict-{escape(verdict)}">'
             f'<div class="verdict-label">📝 {t("MEMO AGENT")} · {icon} {escape(t(label))}</div>'
             f'<div class="verdict-headline">{escape(mt(memo.get("headline", "")))}</div></div>',
             unsafe_allow_html=True,
@@ -227,5 +236,5 @@ def render(t, money_short, open_investigation):
             memo_col.markdown(f"- {escape(mt(point['text']))} {chips}", unsafe_allow_html=True)
         points = len(memo.get("points", []))
         total = points + len(memo.get("rejected_points", []))
-        st.caption(f"{t('grounding check')}: {points} {t('of')} {total} {t('points verified')} · "
-                   f"{t('pool')} {short_address(result['pool'].get('pool_address'))}")
+        st.caption(f"{t('grounding check')}: {points} {t('of')} {total} {t('points verified')}"
+                   + (f" · {footer}" if footer else ""))
