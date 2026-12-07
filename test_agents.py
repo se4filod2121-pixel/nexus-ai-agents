@@ -290,3 +290,18 @@ def test_scout_brief_ranks_and_cites(monkeypatch):
     assert [r["pool"]["token"] for r in results] == ["risky", "calm"]  # SOL skipped, deduped, ranked
     brief = scout.write_brief(results, datetime.now(timezone.utc))
     assert "Thin liquidity. [F1]" in brief and "HIGH_RISK" in brief
+
+
+def test_flagged_minor_pool_is_a_note_not_a_warning():
+    big = pool("BIG", 1_000_000, 20_000, 500_000)
+    quiet_small = pool("SMALL", 10_000, 0, 1_000)    # 1% of reserves, no 6h volume
+    quiet_large = pool("LARGE", 900_000, 0, 1_000)   # about half the reserves, no 6h volume
+    base = {"research": {"findings": {"price_usd": 1, "market_cap_usd": 1}},
+            "security": {"mint_info": {"ok": True}}}
+
+    report = SkepticAgent().run({**base, "liquidity": LiquidityAgent().run({"pools": [big, quiet_small]})})
+    assert not any("SMALL" in w for w in report["warnings"]), report
+    assert any("SMALL" in n and "1.0% of verified reserves" in n for n in report["notes"]), report
+
+    report = SkepticAgent().run({**base, "liquidity": LiquidityAgent().run({"pools": [big, quiet_large]})})
+    assert any("LARGE" in w for w in report["warnings"]), report

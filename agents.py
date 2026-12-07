@@ -350,6 +350,7 @@ class SkepticAgent:
     name = "Skeptic Agent"
     THIN_LIQUIDITY_USD = 50_000
     NEW_POOL_DAYS = 1
+    MINOR_POOL_SHARE = 5.0     # % of verified reserves below which a flagged pool is only a note
 
     def run(self, reports, data=None):
         data = data or {}
@@ -374,11 +375,23 @@ class SkepticAgent:
         pools = liquidity.get("pools", [])
         unverified = liquidity.get("unverified_pool_count", 0)
         matched_pools = [pool for pool in pools if pool.get("token_match") is True]
+        # A flagged pool only matters if it holds a meaningful part of the
+        # liquidity; a quiet side pool of a large token is a note, not a warning.
+        pool_reserve = {
+            pool.get("address"): to_float(pool.get("reserve_in_usd") or pool.get("reserve_usd")) or 0
+            for pool in matched_pools
+        }
+        total_reserve = sum(pool_reserve.values())
         for item in liquidity.get("flagged_pools", []):
-            warnings.append(
+            text = (
                 f"Pool {str(item.get('name'))[:30]} ({short_address(item.get('address'))}) flagged: "
                 + " ".join(item.get("reasons", []))
             )
+            share = pool_reserve.get(item.get("address"), 0) / total_reserve * 100 if total_reserve else None
+            if share is not None and share < self.MINOR_POOL_SHARE:
+                notes.append(f"{text} It holds {share:.1f}% of verified reserves, so it is not counted as a warning.")
+            else:
+                warnings.append(text)
         reserves = [
             value for value in (
                 to_float(pool.get("reserve_in_usd") or pool.get("reserve_usd"))
