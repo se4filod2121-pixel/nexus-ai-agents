@@ -115,6 +115,11 @@ streamlit run app.py
 | `SOLANA_RPC_URL` | no | your own RPC, enables the on-chain holder cross-check (default: public mainnet RPC) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | the scout also posts its brief to Telegram |
 
+The page is in English and Turkish: use the language switch at the top, or
+open it with `?lang=tr`. With a Claude key the memo is written in the chosen
+language; otherwise the rule-based memo is translated for display. Numbers
+keep the ledger's format in both languages, so citations still match.
+
 Try the example buttons (BONK, PYUSD on Token-2022, USDC) or
 **Newest Solana pool**, which investigates a token listed minutes ago.
 
@@ -156,7 +161,7 @@ pools and the mint's authorities. Built on top of it since then:
 - CoinGecko-vs-chain cross-checks, thin-liquidity and new-pool warnings in the Skeptic agent;
 - the Memo agent (Claude with structured output, or rules) and the grounding verifier;
 - the scout over new and trending pools, with briefs and Telegram;
-- the redesigned UI with citation chips, grounding score and ledger;
+- the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 
 The commit history shows each step.

@@ -82,7 +82,16 @@ def build_context(reports):
     return {"evidence": evidence, "findings": findings}
 
 
-def write_memo_with_claude(reports, context):
+LANGUAGE_NOTE = {
+    "tr": (
+        "\n\nWrite the headline and the points in Turkish. Keep every number "
+        "exactly as the ledger's display value writes it (for example $1.31M, "
+        "40.78%, with a dot as the decimal separator), so the verifier can match it."
+    ),
+}
+
+
+def write_memo_with_claude(reports, context, language="en"):
     """Ask Claude for the memo. Returns (memo dict, error message or None)."""
     import anthropic
 
@@ -104,7 +113,7 @@ def write_memo_with_claude(reports, context):
                 "effort": "medium",
                 "format": {"type": "json_schema", "schema": MEMO_SCHEMA},
             },
-            system=SYSTEM_PROMPT,
+            system=SYSTEM_PROMPT + LANGUAGE_NOTE.get(language, ""),
             messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError:
@@ -126,6 +135,7 @@ def write_memo_with_claude(reports, context):
     except json.JSONDecodeError:
         return None, "Claude returned a memo that is not valid JSON."
     memo["author"] = f"Claude ({response.model})"
+    memo["language"] = language
     return memo, None
 
 
@@ -193,7 +203,10 @@ def write_memo_with_rules(reports, context):
         "INSUFFICIENT_DATA": "Not enough evidence yet to judge this token.",
         "LOW_RISK_SIGNALS": "No risk signals found in the checked indicators.",
     }[verdict]
-    return {"verdict": verdict, "headline": headline, "points": points[:6], "author": "Rule-based writer"}
+    return {
+        "verdict": verdict, "headline": headline, "points": points[:6],
+        "author": "Rule-based writer", "language": "en",
+    }
 
 
 # --- Grounding check -------------------------------------------------------
@@ -265,13 +278,18 @@ def verify_memo(memo, context):
     }
 
 
-def write_memo(reports):
-    """Write and verify the memo. Uses Claude when ANTHROPIC_API_KEY is set."""
+def write_memo(reports, language="en"):
+    """Write and verify the memo. Uses Claude when ANTHROPIC_API_KEY is set.
+
+    language: "en" or "tr". Claude writes in that language; the rule-based
+    writer always writes English, which the app translates for display. The
+    memo's "language" field says which one it is.
+    """
     context = build_context(reports)
     error = None
     memo = None
     if os.getenv("ANTHROPIC_API_KEY", "").strip():
-        memo, error = write_memo_with_claude(reports, context)
+        memo, error = write_memo_with_claude(reports, context, language)
     if memo is None:
         memo = write_memo_with_rules(reports, context)
         if error:
