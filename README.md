@@ -1,10 +1,16 @@
 # NEXUS: a grounded due-diligence agent for Solana tokens
 
-Give NEXUS a Solana token address and seven agents collect market, liquidity,
+Give NEXUS a Solana token address and eight agents collect market, liquidity,
 holder and security data from the **CoinGecko API**, check it against the
-**Solana chain**, argue with each other's findings, and write a short memo.
-Every figure in the memo cites the evidence it came from, and a verifier
-removes any point whose numbers do not match that evidence.
+**Solana chain**, test whether the token can actually be sold through
+**Jupiter**, argue with each other's findings, give it a 0–100 risk score and
+write a short memo. Every figure in the memo cites the evidence it came from,
+and a verifier removes any point whose numbers do not match that evidence.
+
+Paste a **wallet address** instead and NEXUS checks every token in it: what it
+is worth at CoinGecko prices, what selling it right now would return, and which
+holdings are high risk or spam airdrops. Read-only: no wallet connection, no
+signature.
 
 A **scout** runs the same investigation on its own over the newest (or
 trending) Solana pools and writes a ranked daily brief, optionally to Telegram.
@@ -12,6 +18,15 @@ trending) Solana pools and writes a ranked daily brief, optionally to Telegram.
 Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
 ![Radar: the scout's live screening queue](docs/radar.png)
+
+**Can you get out?** A token minutes old: Jupiter finds no sell route, so the
+risk score puts "Cannot be sold" first, each factor tied to its finding id.
+
+![Risk score and exit test on a new token](docs/exit-risk.png)
+
+BONK for contrast: under 0.4% lost selling $10,000, risk score 0.
+
+![BONK exit test](docs/exit-bonk.png)
 
 ![Memo with citations](docs/memo.png)
 
@@ -23,8 +38,9 @@ Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
 A trader or researcher looking at a Solana token they have not seen before,
 usually a new one. In about ten seconds NEXUS answers: is the liquidity real,
-who holds the supply, can someone still mint or freeze it, and do the data
-sources agree? It says what it could not check instead of guessing.
+who holds the supply, can someone still mint or freeze it, **can I get out
+again, and at what loss**, and do the data sources agree? It says what it could
+not check instead of guessing.
 
 ## How it works
 
@@ -33,6 +49,7 @@ CoinGecko API ─┐                       ┌─ Research   price, market cap, 
                ├─► evidence ledger ◄───┼─ Liquidity  verified pools, reserves, pool age
 Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze authority, Token-2022 extensions
                                        ├─ Holder     holder count, top-10 and largest-holder share
+Jupiter quote API ────────────────────►├─ Exit       sell $100 / $1k / $10k: USD received, loss, route
                                        │
                          Skeptic ◄─────┘  warnings, evidence gaps, CoinGecko-vs-chain
                             │             cross-checks (F1, F2, ...)
@@ -41,6 +58,7 @@ Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze a
                          (Claude, or rules)   every number must match the E#/F# it cites
                             │
                          Auditor      sources, timestamp, reports reviewed
+                         Risk score   0–100 from weighted warnings and gaps
 ```
 
 - **Evidence ledger** (`evidence.py`): agents never pass bare numbers around.
@@ -56,6 +74,16 @@ Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze a
   30-day high. Known issuer stablecoins (USDC, USDT,
   PYUSD) are recognised, so their issuer controls are explained, not
   flagged as a rug risk.
+- **Exit agent** (Jupiter): a price on CoinGecko does not mean you can sell.
+  The Exit agent asks Jupiter for real sell quotes ($100, $1,000 and $10,000
+  of the token into USDC) and records the USD received, the value lost against
+  the CoinGecko price and the route. The Skeptic turns the result into
+  "No sell route" (honeypot-like), "Exit trap risk" (25%+ lost on $1,000) or
+  "Costly exit" warnings, or a cross-check when Jupiter and CoinGecko agree.
+- **Risk score** (`risk.py`): each warning has a weight (no sell route 45,
+  exit trap 35, active mint authority 25, thin liquidity 20, ...), each
+  evidence gap adds 3. The score maps to LOW / ELEVATED / HIGH / CRITICAL and
+  the card lists the factors with their F# ids, so the score is explainable.
 - **Memo agent** (`memo.py`): with `ANTHROPIC_API_KEY` set, Claude writes the
   memo from the ledger and findings, using structured output (a JSON schema)
   so each point carries its citations. Without a key, a rule-based writer
@@ -68,6 +96,11 @@ Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze a
   queue: new and trending pools investigated in parallel, ranked by risk,
   filterable by verdict and source, plotted on a liquidity-vs-activity map;
   pick a row to read its cited memo or open the full investigation.
+- **Wallet check** (`wallet.py`, `wallet_view.py`): reads a wallet's token
+  accounts from Solana RPC, prices them in one CoinGecko call, and runs the
+  full investigation on the largest holdings, with the exit test sized to the
+  position. It shows the wallet value, how much sits in high-risk tokens, what
+  "sell everything now" would return, and unpriced dust as likely spam.
 - **Scout** (`scout.py`): the agent acting on its own. It pulls new or
   trending pools from CoinGecko, skips SOL/USDC/USDT, investigates each new
   token and writes a brief ranked from highest to lowest risk.
@@ -86,7 +119,8 @@ CoinGecko onchain data is the core of every investigation (Solana network id
 | `GET /onchain/networks/solana/tokens/{address}/top_holders` | largest holders and their share of supply |
 | `GET /onchain/networks/solana/pools/{address}/ohlcv/day` | 31 days of daily closes in the main pool: 7-day and 30-day change, drop from the 30-day high, and a check of the live price |
 | `GET /onchain/networks/solana/new_pools` | newest pools, for the scout and the "Newest Solana pool" button |
-| `GET /onchain/networks/solana/trending_pools` | trending pools, for `scout.py --source trending` |
+| `GET /onchain/networks/solana/trending_pools` | trending pools, for the radar and `scout.py --source trending` |
+| `GET /onchain/simple/networks/solana/token_price/{addresses}` | prices for every token in a wallet, in one call |
 
 Data is attributed wherever it is shown ("Data provided by CoinGecko").
 
@@ -103,6 +137,11 @@ CoinGecko, not just to repeat it:
   compared with CoinGecko's holder data. The public RPC rate-limits this call,
   so it runs when `SOLANA_RPC_URL` points to your own RPC (the app says when
   it was skipped).
+- `getTokenAccountsByOwner` (SPL Token and Token-2022): the tokens in a wallet,
+  for the wallet check. Only the public address is read.
+- **Jupiter** quote API (`lite-api.jup.ag/swap/v1/quote`): real sell routes
+  through Solana DEXs, used to test whether a token can be sold and at what
+  cost. Quotes only; nothing is signed or sent.
 
 ## Run it
 
@@ -184,6 +223,9 @@ pools and the mint's authorities. Built on top of it since then:
 - data-consistency checks (market cap vs FDV, live price vs daily close);
 - the scout over new and trending pools, with briefs and Telegram, running daily on GitHub Actions;
 - the Radar view: the scout's live screening queue, risk map and memo panel in the app;
+- the Exit agent: Jupiter sell quotes at three sizes, with no-route, exit-trap and costly-exit warnings;
+- the 0–100 risk score with explained factors;
+- the wallet check: every token in a wallet, its exit value and its risk;
 - the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 
@@ -193,6 +235,8 @@ The commit history shows each step.
 
 - Reserves are what each pool reports; they do not prove tradable depth.
 - Pool flags and thresholds (in `agents.py`) are heuristics, not proof of manipulation.
+- Exit quotes are Jupiter quotes at one moment, not executed trades; a
+  token can still block selling later (for example through a freeze authority).
 - Security checks cover authorities, Token-2022 extensions and CoinGecko's
   honeypot flag. They are not a smart-contract audit.
 - Large holders include exchanges, pools and treasuries; concentration is a
