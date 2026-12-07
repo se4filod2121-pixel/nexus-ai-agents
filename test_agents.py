@@ -409,3 +409,38 @@ def test_exit_agent_and_skeptic_exit_checks():
     assert any(w.startswith("Exit trap risk: selling $1,000 on Jupiter returns $640.00") for w in skeptic["warnings"])
     report, skeptic = run([q(100, error="No routes found"), q(1_000, error="No routes found")])
     assert report["status"] == "NO SELL ROUTE" and any("No sell route" in w for w in skeptic["warnings"])
+
+
+def test_wallet_scan_prices_ranks_and_flags_unpriced(monkeypatch):
+    import wallet
+    owner = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1"
+    monkeypatch.setattr(wallet, "fetch_wallet_tokens", lambda o: {"ok": True, "tokens": {"A": 10, "B": 1000, "SPAM": 5, "DUST": 1}})
+    monkeypatch.setattr(wallet, "fetch_token_prices", lambda mints: {"A": 2.0, "B": 0.5, "DUST": 0.1})
+    calls = []
+
+    def fake_investigate(mint, **kwargs):
+        calls.append((mint, kwargs["exit_sizes"]))
+        return {"ok": True, "reports": {}, "memo": {}}
+
+    monkeypatch.setattr(wallet, "investigate", fake_investigate)
+    result = wallet.scan_wallet(owner)
+    assert [h["mint"] for h in result["holdings"]] == ["B", "A"]          # by value: $500, $20
+    assert ("B", (500,)) in calls and ("A", (20,)) in calls                # exit test sized to the position
+    assert [u["mint"] for u in result["unpriced"]] == ["SPAM"]
+    assert [d["mint"] for d in result["dust"]] == ["DUST"]
+    assert result["total_usd"] == 520.1
+    assert wallet.scan_wallet("not an address")["ok"] is False
+
+
+def test_rule_memo_puts_the_most_serious_warning_first(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    from memo import write_memo
+    reports = {"evidence": [], "skeptic": {"status": "REVIEW REQUIRED", "warnings": [
+        "Newly listed: the oldest verified pool is 2 minutes old.",
+        "Pool X (abc) flagged: Reserve reported but no 24h volume.",
+        "Thin liquidity: unflagged pools hold $10 in reserves (below $50,000); a modest sell can move the price sharply.",
+        "No sell route: Jupiter found no way to sell even $100 of this token for a stablecoin, so it may not be sellable.",
+    ], "evidence_gaps": [], "cross_checks": [], "notes": []}}
+    memo = write_memo(reports)
+    assert memo["points"][0]["text"].startswith("No sell route")
+    assert memo["verdict"] == "HIGH_RISK"

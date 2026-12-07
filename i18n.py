@@ -232,6 +232,38 @@ TR = {
     "SELLABLE UNDER 10% LOSS": "%10'DAN AZ KAYIPLA SATILABİLİR",
     "Price or decimals unknown, so the sell size cannot be set.": "Fiyat ya da ondalık bilinmiyor, satış tutarı belirlenemedi.",
     "Price unknown, so the sell size cannot be set.": "Fiyat bilinmiyor, satış tutarı belirlenemedi.",
+    # --- Wallet
+    "👛 Wallet": "👛 Cüzdan",
+    "Wallet check": "Cüzdan kontrolü",
+    "Paste any Solana wallet address. NEXUS reads its token balances from the chain and runs every agent on each holding, including a live test of selling the whole position. Read-only: nothing to connect or sign, nothing stored.":
+        "Herhangi bir Solana cüzdan adresi yapıştırın. NEXUS token bakiyelerini zincirden okur ve her varlık için tüm ajanları çalıştırır; pozisyonun tamamını satma testini de canlı yapar. Sadece okuma: bağlanacak ya da imzalanacak bir şey yok, hiçbir şey saklanmaz.",
+    "Solana wallet address": "Solana cüzdan adresi",
+    "Paste a wallet address (not a token mint)": "Bir cüzdan adresi yapıştırın (token mint adresi değil)",
+    "CHECK WALLET": "CÜZDANI KONTROL ET",
+    "Tip: paste your own wallet to see which of your tokens carry the most risk and what you would get if you sold them now.":
+        "İpucu: kendi cüzdanınızı yapıştırın; hangi tokenlerinizin en riskli olduğunu ve şimdi satsanız ne alacağınızı görün.",
+    "Reading the wallet and checking each token...": "Cüzdan okunuyor ve her token kontrol ediliyor...",
+    "The wallet could not be read.": "Cüzdan okunamadı.",
+    "That does not look like a Solana wallet address.": "Bu bir Solana cüzdan adresine benzemiyor.",
+    "No token balances found in this wallet.": "Bu cüzdanda token bakiyesi bulunamadı.",
+    "WALLET VALUE (COINGECKO)": "CÜZDAN DEĞERİ (COINGECKO)",
+    "IN HIGH-RISK TOKENS": "YÜKSEK RİSKLİ TOKENLERDE",
+    "IF SOLD NOW (JUPITER)": "ŞİMDİ SATILSA (JUPITER)",
+    "LOST TO EXIT": "ÇIKIŞTA KAYIP",
+    "UNPRICED TOKENS": "FİYATSIZ TOKEN",
+    "Wallet": "Cüzdan",
+    "holdings checked": "varlık kontrol edildi",
+    "smaller holdings not checked": "küçük varlık kontrol edilmedi",
+    "dust balances under $1": "1 $ altı küçük bakiye",
+    "Value": "Değer",
+    "Sell all now": "Hepsini şimdi sat",
+    "Sell all now: what selling the whole position on Jupiter would return right now, and the change against its CoinGecko value.":
+        "Hepsini şimdi sat: pozisyonun tamamı şu an Jupiter'da satılsa ne getireceği ve CoinGecko değerine göre değişim.",
+    "tokens without a CoinGecko price (possible spam airdrops)": "CoinGecko fiyatı olmayan token (olası spam airdrop)",
+    "Tokens that arrive unasked and have no market price are a common lure: their names often point to fake claim sites that drain wallets. Do not visit links in their names and do not sign anything to claim or sell them.":
+        "İstenmeden gelen ve piyasa fiyatı olmayan tokenler yaygın bir tuzaktır: adları çoğu zaman cüzdanı boşaltan sahte talep sitelerine yönlendirir. Adlarındaki bağlantılara girmeyin; talep etmek ya da satmak için hiçbir şey imzalamayın.",
+    "Mint": "Mint",
+    "Amount": "Miktar",
     # --- Statuses and fixed agent text
     "ANALYZED": "ANALİZ EDİLDİ",
     "INCOMPLETE": "EKSİK",
@@ -404,6 +436,7 @@ PATTERNS = [
      lambda m: f"Jupiter'da {m[1]} satış {m[2]} getiriyor ({m[3]} kayıp)."),
     (r"Exit test could not run: (.+)", lambda m: f"Çıkış testi yapılamadı: {tr(m[1])}"),
     (r"Jupiter could not be reached \((\w+)\)\.", lambda m: f"Jupiter'a ulaşılamadı ({m[1]})."),
+    (r"The token (\S+) is not tradable", lambda m: f"{m[1]} tokeni işlem görmüyor"),
     (r"Jupiter returned HTTP (\d+)\.", lambda m: f"Jupiter HTTP {m[1]} döndürdü."),
     # Rule-based memo points
     (r"Trades at (\S+) with (\S+) of 24h volume\.",

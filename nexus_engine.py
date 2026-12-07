@@ -460,3 +460,53 @@ def fetch_exit_quotes(mint, decimals, price_usd, sizes_usd=(100, 1_000, 10_000))
         if quote["error"] and "reached" in quote["error"]:
             return {"ok": False, "error": quote["error"]}
     return {"ok": True, "quotes": quotes, "output": "USDT" if output_mint == USDT_MINT else "USDC"}
+
+
+TOKEN_PROGRAMS = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TOKEN_2022_PROGRAM)
+
+
+def fetch_wallet_tokens(owner):
+    """Token balances of a wallet, read from the chain (SPL Token and Token-2022).
+
+    Returns {"ok": True, "tokens": {mint: amount}} with zero balances left
+    out, or {"ok": False, "error": ...}.
+    """
+    tokens = {}
+    try:
+        for program in TOKEN_PROGRAMS:
+            result = _rpc("getTokenAccountsByOwner",
+                          [owner, {"programId": program}, {"encoding": "jsonParsed", "commitment": "confirmed"}])
+            for account in (result or {}).get("value", []):
+                info = account.get("account", {}).get("data", {}).get("parsed", {}).get("info", {})
+                amount = (info.get("tokenAmount") or {}).get("uiAmount") or 0
+                if info.get("mint") and amount > 0:
+                    tokens[info["mint"]] = tokens.get(info["mint"], 0) + amount
+    except (requests.RequestException, ValueError, TypeError) as error:
+        return {"ok": False, "error": str(error) or "Solana RPC could not be read."}
+    return {"ok": True, "tokens": tokens}
+
+
+def fetch_token_prices(mints):
+    """CoinGecko onchain USD prices for many Solana tokens: {mint: price}.
+
+    Tokens CoinGecko has no price for are left out.
+    """
+    key = get_api_key()
+    prices = {}
+    if not key:
+        return prices
+    mints = list(mints)
+    for start in range(0, len(mints), 100):
+        batch = ",".join(mints[start:start + 100])
+        try:
+            response = requests.get(
+                f"{BASE_URL}/onchain/simple/networks/solana/token_price/{batch}",
+                headers={"x-cg-pro-api-key": key}, timeout=20,
+            )
+            if response.status_code != 200:
+                continue
+            found = (response.json().get("data") or {}).get("attributes", {}).get("token_prices") or {}
+            prices.update({mint: float(price) for mint, price in found.items() if price is not None})
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+    return prices
