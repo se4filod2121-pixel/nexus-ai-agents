@@ -4,3 +4,7 @@ primaryColor = "#55e6d0"
 backgroundColor = "#080d1c"
 secondaryBackgroundColor = "#0f1d33"
 textColor = "#dbe6ff"
+
+[client]
+# Viewers see only the error type; the full message (which can hold a URL) stays in the app logs.
+showErrorDetails = "type"
