@@ -11,6 +11,8 @@ trending) Solana pools and writes a ranked daily brief, optionally to Telegram.
 
 Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
+![Radar: the scout's live screening queue](docs/radar.png)
+
 ![Memo with citations](docs/memo.png)
 
 | Risk and cross-checks | Evidence ledger | New token, on a phone |
@@ -62,6 +64,10 @@ Solana RPC ────┘   (E1, E2, ...)       ├─ Security   mint/freeze a
   (`$1.31M`, `40.78%`, `1,015,168`, ...) and checks it against the values of
   the ids that point cites. Points that fail are removed and listed as
   rejected, and the memo shows a grounding score ("4 of 4 points verified").
+- **Radar** (`radar_view.py`): the app opens on the scout's live screening
+  queue: new and trending pools investigated in parallel, ranked by risk,
+  filterable by verdict and source, plotted on a liquidity-vs-activity map;
+  pick a row to read its cited memo or open the full investigation.
 - **Scout** (`scout.py`): the agent acting on its own. It pulls new or
   trending pools from CoinGecko, skips SOL/USDC/USDT, investigates each new
   token and writes a brief ranked from highest to lowest risk.
@@ -177,6 +183,7 @@ pools and the mint's authorities. Built on top of it since then:
 - 30-day price history from pool OHLCV, with pump and drawdown warnings;
 - data-consistency checks (market cap vs FDV, live price vs daily close);
 - the scout over new and trending pools, with briefs and Telegram, running daily on GitHub Actions;
+- the Radar view: the scout's live screening queue, risk map and memo panel in the app;
 - the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 
