@@ -305,3 +305,18 @@ def test_flagged_minor_pool_is_a_note_not_a_warning():
 
     report = SkepticAgent().run({**base, "liquidity": LiquidityAgent().run({"pools": [big, quiet_large]})})
     assert any("LARGE" in w for w in report["warnings"]), report
+
+
+def test_turkish_translation_keeps_numbers():
+    from i18n import tr, translator
+    assert translator("en")("Holders") == "Holders"
+    assert tr("Holders") == "Sahipler"
+    text = "Thin liquidity: unflagged pools hold $1,149 in reserves (below $50,000); a modest sell can move the price sharply."
+    out = tr(text)
+    assert out != text and "$1,149" in out and "$50,000" in out
+    assert tr("Newly listed: the oldest verified pool is 2 minutes old.").endswith("2 dakika önce açıldı.")
+    combined = ("Cross-checks between CoinGecko and the Solana chain: Reserve data reviewed for 10 matched pools; "
+                "Mint authority: CoinGecko and the chain agree (revoked).")
+    assert tr(combined) == ("CoinGecko ile Solana zinciri karşılaştırmaları: 10 eşleşen havuzun rezerv verisi incelendi; "
+                            "Mint yetkisi: CoinGecko ve zincir aynı bilgiyi veriyor (iptal edilmiş).")
+    assert tr("Something the translator has never seen.") == "Something the translator has never seen."

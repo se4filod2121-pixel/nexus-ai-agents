@@ -1,3 +1,4 @@
+import os
 from html import escape
 
 import pandas as pd
@@ -5,6 +6,8 @@ import streamlit as st
 
 from agents import short_address
 from evidence import format_value
+from i18n import LANGUAGES, translator
+from memo import write_memo
 from nexus_engine import fetch_new_pools
 from pipeline import investigate
 
@@ -115,6 +118,17 @@ hr {border-color:#263b60;}
 </style>
 """, unsafe_allow_html=True)
 
+# --- Language: ?lang=tr in the URL opens the Turkish page directly.
+if "lang" not in st.session_state:
+    st.session_state["lang"] = "tr" if st.query_params.get("lang") == "tr" else "en"
+_, lang_col = st.columns([3, 1])
+lang = lang_col.radio(
+    "Language / Dil", list(LANGUAGES), format_func=LANGUAGES.get,
+    key="lang", horizontal=True, label_visibility="collapsed",
+)
+st.query_params["lang"] = lang
+t = translator(lang)
+
 def pick(data, *keys):
     if not isinstance(data, dict):
         return None
@@ -162,12 +176,12 @@ def dex_label(dex_id):
     return DEX_NAMES.get(dex_id, dex_id.replace("-", " ").title())
 
 def show_list(title, values):
-    st.markdown(f"#### {title}")
+    st.markdown(f"#### {t(title)}")
     if not values:
-        st.caption("Nothing in this category.")
+        st.caption(t("Nothing in this category."))
         return
     for item in values:
-        st.write("•", item)
+        st.write("•", t(item))
 
 def cite(evidence_id):
     return f'<span class="cite">{escape(evidence_id)}</span>' if evidence_id else ""
@@ -186,23 +200,27 @@ EXAMPLES = {
 def cached_investigation(mint):
     return investigate(mint)
 
-st.markdown("""
+@st.cache_data(ttl=120, show_spinner=False)
+def cached_memo(mint, language):
+    """Memo written by Claude in the chosen language (same reports as above)."""
+    return write_memo(cached_investigation(mint)["reports"], language)
+
+st.markdown(f"""
 <div class="nexus-hero">
   <div class="nexus-logo">NEXUS</div>
   <div style="font-size:21px;font-weight:700;">
-    A grounded due-diligence agent for Solana tokens
+    {t("A grounded due-diligence agent for Solana tokens")}
   </div>
   <div class="nexus-sub">
-    Seven agents collect, cross-check and challenge CoinGecko and Solana data,
-    then write a memo in which every number is traced to its source.
+    {t("Seven agents collect, cross-check and challenge CoinGecko and Solana data, then write a memo in which every number is traced to its source.")}
   </div>
   <div style="margin-top:15px;color:#55e6d0;">
-    ● SYSTEM READY &nbsp;&nbsp; | &nbsp;&nbsp; SOLANA MAINNET
+    ● {t("SYSTEM READY")} &nbsp;&nbsp; | &nbsp;&nbsp; {t("SOLANA MAINNET")}
   </div>
 </div>
 """, unsafe_allow_html=True)
 
-st.markdown("### 🔎 Token Investigation")
+st.markdown(f"### 🔎 {t('Token Investigation')}")
 if "mint_input" not in st.session_state:
     st.session_state["mint_input"] = ""
 
@@ -211,30 +229,30 @@ for col, (label, address) in zip(example_cols, EXAMPLES.items()):
     if col.button(label, width="stretch"):
         st.session_state["mint_input"] = address
         st.session_state["run_now"] = True
-if example_cols[-1].button("🆕 Newest Solana pool", width="stretch"):
+if example_cols[-1].button(t("🆕 Newest Solana pool"), width="stretch"):
     newest = fetch_new_pools(limit=1)
     if newest:
         st.session_state["mint_input"] = newest[0]["token"]
         st.session_state["run_now"] = True
     else:
-        st.warning("Could not load new pools from CoinGecko.")
+        st.warning(t("Could not load new pools from CoinGecko."))
 
 with st.form("investigation_form"):
     mint = st.text_input(
-        "Solana token mint address",
+        t("Solana token mint address"),
         key="mint_input",
-        placeholder="Paste a token mint address, or pick an example above",
+        placeholder=t("Paste a token mint address, or pick an example above"),
     )
-    submitted = st.form_submit_button("🚀 START INVESTIGATION", width="stretch")
+    submitted = st.form_submit_button(t("🚀 START INVESTIGATION"), width="stretch")
 
 if submitted or st.session_state.pop("run_now", False):
     if not mint.strip():
-        st.warning("Enter a Solana token address first.")
+        st.warning(t("Enter a Solana token address first."))
     else:
-        with st.spinner("NEXUS agents are investigating..."):
+        with st.spinner(t("NEXUS agents are investigating...")):
             outcome = cached_investigation(mint.strip())
         if not outcome.get("ok"):
-            st.error(outcome.get("error"))
+            st.error(t(outcome.get("error")))
             st.stop()
         st.session_state["nexus"] = outcome
 
@@ -249,26 +267,31 @@ AGENT_CARDS = [
 ]
 
 if "nexus" not in st.session_state:
-    st.markdown("### 🧠 Multi-Agent Orchestration")
-    st.caption("A Manager agent runs seven specialists on every investigation.")
+    st.markdown(f"### 🧠 {t('Multi-Agent Orchestration')}")
+    st.caption(t("A Manager agent runs seven specialists on every investigation."))
     cols = st.columns(4)
     for index, (symbol, name, _, desc) in enumerate(AGENT_CARDS):
         with cols[index % 4]:
             st.markdown(
                 f'<div class="agent"><div style="font-size:25px">{symbol}</div>'
-                f'<div class="agent-name">{name}</div>'
-                f'<div class="agent-desc">{desc}</div>'
-                f'<div class="tag">READY</div></div>',
+                f'<div class="agent-name">{t(name)}</div>'
+                f'<div class="agent-desc">{t(desc)}</div>'
+                f'<div class="tag">{t("READY")}</div></div>',
                 unsafe_allow_html=True,
             )
             st.write("")
-    st.info("Pick an example or paste a token mint address to start.")
-    st.caption("Data provided by [CoinGecko](https://www.coingecko.com/en/api) · on-chain checks via Solana RPC")
+    st.info(t("Pick an example or paste a token mint address to start."))
+    st.caption(f"{t('Data provided by')} [CoinGecko](https://www.coingecko.com/en/api) · {t('on-chain checks via Solana RPC')}")
     st.stop()
 
 outcome = st.session_state["nexus"]
 reports = outcome["reports"]
 memo = outcome.get("memo") or {}
+if lang != "en" and os.getenv("ANTHROPIC_API_KEY", "").strip():
+    memo = cached_memo(reports.get("research", {}).get("findings", {}).get("address") or "", lang) or memo
+# Claude can write the memo in the chosen language; the rule-based memo is
+# English and is translated for display.
+mt = t if memo.get("language", "en") == "en" else (lambda text: text)
 ledger_items = reports.get("evidence", [])
 ledger = {item["id"]: item for item in ledger_items}
 research = reports.get("research", {})
@@ -281,7 +304,7 @@ auditor = reports.get("auditor", {})
 mint_info = security.get("mint_info", {})
 
 st.markdown("---")
-name = findings.get("name") or "Unknown token"
+name = findings.get("name") or t("Unknown token")
 symbol = str(findings.get("symbol") or "—").upper()
 st.markdown(f"## {escape(str(name))} ({escape(symbol)})")
 st.caption(f"Mint `{findings.get('address') or ''}`")
@@ -290,39 +313,43 @@ st.caption(f"Mint `{findings.get('address') or ''}`")
 verdict = memo.get("verdict", "INSUFFICIENT_DATA")
 st.markdown(
     f'<div class="verdict verdict-{escape(verdict)}">'
-    f'<div class="verdict-label">📝 MEMO AGENT · {escape(verdict.replace("_", " "))}</div>'
-    f'<div class="verdict-headline">{escape(memo.get("headline", ""))}</div></div>',
+    f'<div class="verdict-label">📝 {t("MEMO AGENT")} · {escape(t(verdict.replace("_", " ")))}</div>'
+    f'<div class="verdict-headline">{escape(mt(memo.get("headline", "")))}</div></div>',
     unsafe_allow_html=True,
 )
 for point in memo.get("points", []):
     chips = "".join(cite(c) for c in point.get("citations", []))
-    st.markdown(f"- {escape(point['text'])} {chips}", unsafe_allow_html=True)
+    st.markdown(f"- {escape(mt(point['text']))} {chips}", unsafe_allow_html=True)
 
 score = memo.get("grounding_score")
 rejected = memo.get("rejected_points", [])
-meta = [f"Written by {memo.get('author', 'unknown')}"]
+meta = [f"{t('Written by')} {t(memo.get('author', 'unknown'))}"]
 if score is not None:
-    meta.append(f"grounding check: {len(memo.get('points', []))} of {len(memo.get('points', [])) + len(rejected)} points verified")
+    verified_count = len(memo.get("points", []))
+    meta.append(f"{t('grounding check')}: {verified_count} {t('of')} {verified_count + len(rejected)} {t('points verified')}")
 st.caption(" · ".join(meta))
 if memo.get("fallback_reason"):
-    st.caption(f"Claude was not used: {memo['fallback_reason']}")
+    st.caption(f"{t('Claude was not used')}: {t(memo['fallback_reason'])}")
 if rejected:
-    with st.expander(f"⚠️ {len(rejected)} point(s) removed by the grounding check"):
+    with st.expander(f"⚠️ {len(rejected)} {t('point(s) removed by the grounding check')}"):
         for point in rejected:
-            st.write(f"~~{point['text']}~~ — {'; '.join(point['problems'])}")
-with st.expander("What do E# and F# mean?"):
-    st.write(
+            st.write(f"~~{mt(point['text'])}~~ — {'; '.join(t(p) for p in point['problems'])}")
+with st.expander(t("What do E# and F# mean?")):
+    st.write(t(
         "E# ids point to the evidence ledger at the bottom of the page: each figure, "
         "the endpoint it came from and when. F# ids point to the Skeptic agent's findings. "
         "Before the memo is shown, every number in every point is checked against what "
         "that point cites; points that do not match are removed."
-    )
+    ))
     findings_list = memo.get("context", {}).get("findings", [])
     if findings_list:
-        st.table(pd.DataFrame(findings_list)[["id", "kind", "text"]])
+        st.table(pd.DataFrame([
+            {"id": f["id"], t("kind"): t(f["kind"]), t("text"): t(f["text"])}
+            for f in findings_list
+        ]))
 
 # --- Agent status row
-st.markdown("### 🧠 Multi-Agent Orchestration")
+st.markdown(f"### 🧠 {t('Multi-Agent Orchestration')}")
 cols = st.columns(4)
 for index, (symbol_icon, agent_name, key, _) in enumerate(AGENT_CARDS):
     report = reports.get(key, {}) if key else {}
@@ -330,10 +357,11 @@ for index, (symbol_icon, agent_name, key, _) in enumerate(AGENT_CARDS):
         verdict.replace("_", " ") if key is None
         else pick(report, "status", "assessment") or "REPORTED"
     )
+    status = t(str(status))
     with cols[index % 4]:
         st.markdown(
             f'<div class="agent"><div style="font-size:24px">{symbol_icon}</div>'
-            f'<div class="agent-name">{agent_name}</div>'
+            f'<div class="agent-name">{t(agent_name)}</div>'
             f'<div class="tag">{escape(str(status))}</div></div>',
             unsafe_allow_html=True,
         )
@@ -341,142 +369,147 @@ for index, (symbol_icon, agent_name, key, _) in enumerate(AGENT_CARDS):
 
 # --- Market overview
 ev = research.get("evidence", {})
-st.markdown("### 📊 Market Overview")
+st.markdown(f"### 📊 {t('Market Overview')}")
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("PRICE", money_short(findings.get("price_usd")), help=source_help(ev.get("price_usd"), ledger))
-c2.metric("MARKET CAP", money_short(findings.get("market_cap_usd")), help=source_help(ev.get("market_cap_usd"), ledger))
-c3.metric("FDV", money_short(findings.get("fdv_usd")), help=source_help(ev.get("fdv_usd"), ledger))
-c4.metric("24H VOLUME", money_short(findings.get("volume_24h_usd")), help=source_help(ev.get("volume_24h_usd"), ledger))
+c1.metric(t("PRICE"), money_short(findings.get("price_usd")), help=source_help(ev.get("price_usd"), ledger))
+c2.metric(t("MARKET CAP"), money_short(findings.get("market_cap_usd")), help=source_help(ev.get("market_cap_usd"), ledger))
+c3.metric(t("FDV"), money_short(findings.get("fdv_usd")), help=source_help(ev.get("fdv_usd"), ledger))
+c4.metric(t("24H VOLUME"), money_short(findings.get("volume_24h_usd")), help=source_help(ev.get("volume_24h_usd"), ledger))
 
 # --- Risk
-st.markdown("### 🛡️ Risk & Evidence")
+st.markdown(f"### 🛡️ {t('Risk & Evidence')}")
 left, right = st.columns([1, 1])
 
 def authority_text(key):
     if not mint_info.get("ok"):
-        return "Unknown"
-    return "Active" if mint_info.get(key) else "Revoked"
+        return t("Unknown")
+    return t("Active") if mint_info.get(key) else t("Revoked")
 
 with left.container(border=True):
-    st.markdown("#### Security Agent")
-    st.write(security.get("assessment") or "No assessment")
-    st.write("Mint authority:", authority_text("mint_authority"))
-    st.write("Freeze authority:", authority_text("freeze_authority"))
+    st.markdown(f"#### {t('Security Agent')}")
+    st.write(t(security.get("assessment") or "No assessment"))
+    st.write(t("Mint authority:"), authority_text("mint_authority"))
+    st.write(t("Freeze authority:"), authority_text("freeze_authority"))
     if mint_info.get("ok"):
-        st.write("Token program:", mint_info.get("token_program", "SPL Token"))
+        st.write(t("Token program:"), mint_info.get("token_program", "SPL Token"))
         if mint_info.get("extensions"):
-            st.write("Extensions:", ", ".join(mint_info["extensions"]))
+            st.write(t("Extensions:"), ", ".join(mint_info["extensions"]))
     info = outcome.get("token_info") or {}
     if info.get("gt_score") is not None:
-        st.write("GeckoTerminal score:", f"{float(info['gt_score']):.1f} / 100")
+        st.write(t("GeckoTerminal score:"), f"{float(info['gt_score']):.1f} / 100")
     if info.get("is_honeypot"):
-        st.write("Honeypot (CoinGecko):", info["is_honeypot"])
+        st.write(t("Honeypot (CoinGecko):"), t(info["is_honeypot"]))
     if security.get("context"):
-        st.info(security["context"])
-    st.caption(security.get("warning", ""))
+        st.info(t(security["context"]))
+    st.caption(t(security.get("warning", "")))
 
 with right.container(border=True):
-    st.markdown("#### Skeptic Agent")
-    st.write(skeptic.get("status") or "No status")
+    st.markdown(f"#### {t('Skeptic Agent')}")
+    st.write(t(skeptic.get("status") or "No status"))
     show_list("Warnings", skeptic.get("warnings", []))
     show_list("Evidence gaps", skeptic.get("evidence_gaps", []))
     show_list("Cross-checks passed", skeptic.get("cross_checks", []))
     if skeptic.get("notes"):
         show_list("Notes", skeptic["notes"])
-    st.caption(skeptic.get("principle", ""))
+    st.caption(t(skeptic.get("principle", "")))
 
 # --- Holders
 hev = holders.get("evidence", {})
-st.markdown("### 👥 Holders")
+st.markdown(f"### 👥 {t('Holders')}")
 h1, h2, h3, h4 = st.columns(4)
 count = holders.get("holder_count")
-h1.metric("HOLDERS", f"{int(count):,}" if count is not None else "No data", help=source_help(hev.get("holder_count"), ledger))
+h1.metric(t("HOLDERS"), f"{int(count):,}" if count is not None else t("No data"), help=source_help(hev.get("holder_count"), ledger))
 top10 = holders.get("top10_pct")
-h2.metric("TOP 10 SHARE", f"{top10:.2f}%" if top10 is not None else "No data", help=source_help(hev.get("top10_pct"), ledger))
+h2.metric(t("TOP 10 SHARE"), f"{top10:.2f}%" if top10 is not None else t("No data"), help=source_help(hev.get("top10_pct"), ledger))
 largest = holders.get("largest_holder_pct")
-h3.metric("LARGEST HOLDER", f"{largest:.2f}%" if largest is not None else "No data", help=source_help(hev.get("largest_holder_pct"), ledger))
+h3.metric(t("LARGEST HOLDER"), f"{largest:.2f}%" if largest is not None else t("No data"), help=source_help(hev.get("largest_holder_pct"), ledger))
 dev = holders.get("developer_pct")
-h4.metric("DEVELOPER SHARE", f"{dev:.2f}%" if dev is not None else "No data", help=source_help(hev.get("developer_pct"), ledger))
+h4.metric(t("DEVELOPER SHARE"), f"{dev:.2f}%" if dev is not None else t("No data"), help=source_help(hev.get("developer_pct"), ledger))
 if holders.get("rpc_top10_pct") is not None:
     st.caption(
+        f"Zincir üstü kontrol: en büyük 10 token hesabı {holders['rpc_top10_pct']:.2f}% tutuyor "
+        "(sahipler değil token hesapları; havuz kasaları dahil)." if lang == "tr" else
         f"On-chain check: the 10 largest token accounts hold {holders['rpc_top10_pct']:.2f}% "
         "(token accounts, not owners; pool vaults included)."
     )
 elif holders.get("rpc_error"):
-    st.caption("On-chain holder check skipped: the public Solana RPC limits this call. Set SOLANA_RPC_URL to enable it.")
+    st.caption(t("On-chain holder check skipped: the public Solana RPC limits this call. Set SOLANA_RPC_URL to enable it."))
 if holders.get("top_holders"):
-    with st.expander("Top holders (CoinGecko)"):
+    with st.expander(t("Top holders (CoinGecko)")):
         st.table(pd.DataFrame([
             {
-                "rank": h.get("rank"),
-                "address": short_address(h.get("address")),
-                "label": h.get("label") or "",
-                "share %": round(float(h.get("percentage") or 0), 3),
-                "value": money_short(h.get("value")),
+                t("rank"): h.get("rank"),
+                t("address"): short_address(h.get("address")),
+                t("label"): h.get("label") or "",
+                t("share %"): round(float(h.get("percentage") or 0), 3),
+                t("value"): money_short(h.get("value")),
             }
             for h in holders["top_holders"]
         ]))
-st.caption(holders.get("note", ""))
+st.caption(t(holders.get("note", "")))
 
 # --- Liquidity
 lev = liquidity.get("evidence", {})
-st.markdown("### 💧 Verified Liquidity")
+st.markdown(f"### 💧 {t('Verified Liquidity')}")
 l1, l2, l3, l4 = st.columns(4)
-l1.metric("VERIFIED POOLS", liquidity.get("verified_pool_count", 0), help=source_help(lev.get("verified_pool_count"), ledger))
+l1.metric(t("VERIFIED POOLS"), liquidity.get("verified_pool_count", 0), help=source_help(lev.get("verified_pool_count"), ledger))
 if liquidity.get("flagged_pools"):
-    l2.metric("CLEAN RESERVES", money_short(liquidity.get("reserve_excluding_flagged_usd")), help=source_help(lev.get("reserve_excluding_flagged_usd"), ledger))
+    l2.metric(t("CLEAN RESERVES"), money_short(liquidity.get("reserve_excluding_flagged_usd")), help=source_help(lev.get("reserve_excluding_flagged_usd"), ledger))
 else:
-    l2.metric("RESERVES", money_short(liquidity.get("total_reported_reserve_usd")), help=source_help(lev.get("total_reported_reserve_usd"), ledger))
-l3.metric("24H POOL VOLUME", money_short(liquidity.get("total_volume_24h_usd")), help=source_help(lev.get("total_volume_24h_usd"), ledger))
+    l2.metric(t("RESERVES"), money_short(liquidity.get("total_reported_reserve_usd")), help=source_help(lev.get("total_reported_reserve_usd"), ledger))
+l3.metric(t("24H POOL VOLUME"), money_short(liquidity.get("total_volume_24h_usd")), help=source_help(lev.get("total_volume_24h_usd"), ledger))
 share = liquidity.get("largest_pool_share_percent")
-l4.metric("LARGEST POOL SHARE", f"{share:.1f}%" if share is not None else "No data", help=source_help(lev.get("largest_pool_share_percent"), ledger))
-st.caption(liquidity.get("warning", ""))
+l4.metric(t("LARGEST POOL SHARE"), f"{share:.1f}%" if share is not None else t("No data"), help=source_help(lev.get("largest_pool_share_percent"), ledger))
+st.caption(t(liquidity.get("warning", "")))
 
 for flagged in liquidity.get("flagged_pools", []):
     st.warning(
-        f"Flagged pool: {flagged.get('name')} ({short_address(flagged.get('address'))}) — "
-        + " ".join(flagged.get("reasons", []))
+        f"{t('Flagged pool')}: {flagged.get('name')} ({short_address(flagged.get('address'))}) — "
+        + " ".join(t(reason) for reason in flagged.get("reasons", []))
     )
 
 for index, pool in enumerate(liquidity.get("pools", []), 1):
     pool_volume = pool.get("volume_usd")
     pool_volume = pool_volume.get("h24") if isinstance(pool_volume, dict) else None
     dex = dex_label(pool.get("dex"))
-    title = f"Pool {index} — {pool.get('name', 'Pool')}"
+    title = f"{t('Pool')} {index} — {pool.get('name', 'Pool')}"
     if dex:
         title += f" · {dex}"
     if pool_volume is not None:
-        title += f" · Vol {money_short(pool_volume)}"
+        title += f" · {t('Vol')} {money_short(pool_volume)}"
     with st.expander(title):
-        st.write("Address:", pool.get("address", "Unknown"))
+        st.write(t("Address:"), pool.get("address", t("Unknown")))
         if dex:
             st.write("DEX:", dex)
-        st.write("24h volume:", money(pool_volume))
-        st.write("Reserve:", money(pool.get("reserve_in_usd") or pool.get("reserve_usd")))
-        st.write("Created:", pool.get("pool_created_at") or "Unknown")
-        st.write("Contains this token:", "Verified")
+        st.write(t("24h volume:"), t(money(pool_volume)))
+        st.write(t("Reserve:"), t(money(pool.get("reserve_in_usd") or pool.get("reserve_usd"))))
+        st.write(t("Created:"), pool.get("pool_created_at") or t("Unknown"))
+        st.write(t("Contains this token:"), t("Verified"))
 
 # --- Evidence ledger
-st.markdown("### 📋 Auditor & Evidence Ledger")
+st.markdown(f"### 📋 {t('Auditor & Evidence Ledger')}")
 a1, a2, a3 = st.columns(3)
-a1.write(f"**Sources:** {auditor.get('source', '')}")
-a2.write(f"**Checked at:** {auditor.get('checked_at', '')}")
+a1.write(f"**{t('Sources:')}** {auditor.get('source', '')}")
+a2.write(f"**{t('Checked at:')}** {auditor.get('checked_at', '')}")
 reviewed = auditor.get("agents_reviewed") or []
-a3.write(f"**Reports reviewed:** {', '.join(n.replace(' Agent', '') for n in reviewed)}")
-st.caption(auditor.get("evidence_policy", ""))
+a3.write(f"**{t('Reports reviewed:')}** {', '.join(t(n.replace(' Agent', '')) for n in reviewed)}")
+st.caption(t(auditor.get("evidence_policy", "")))
 if ledger_items:
     st.dataframe(
         pd.DataFrame([
-            {"id": item["id"], "figure": item["label"], "value": format_value(item),
-             "source": item["source"], "recorded": item["recorded_at"]}
+            {"id": item["id"], t("figure"): t(item["label"]), t("value"): t(format_value(item)),
+             t("source"): item["source"], t("recorded"): item["recorded_at"]}
             for item in ledger_items
         ]),
         hide_index=True,
         width="stretch",
     )
 
-st.caption("Data provided by [CoinGecko](https://www.coingecko.com/en/api) · on-chain checks via Solana RPC · memo by Claude when configured")
-st.info(
+st.caption(
+    f"{t('Data provided by')} [CoinGecko](https://www.coingecko.com/en/api) · "
+    f"{t('on-chain checks via Solana RPC')} · {t('memo by Claude when configured')}"
+)
+st.info(t(
     "NEXUS is a research and due-diligence tool. Its risk signals are not "
     "investment advice and not a guarantee of safety."
-)
+))

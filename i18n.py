@@ -1,0 +1,307 @@
+"""English / Turkish text for the app.
+
+The agents and the grounding check work in English. For the Turkish UI,
+tr() translates fixed strings by lookup and the agents' generated sentences
+by pattern, so the facts and numbers stay exactly as the agents wrote them
+(numbers keep their original format, e.g. $1.31M and 40.78%, to match the
+evidence ledger).
+"""
+import re
+
+LANGUAGES = {"en": "🇬🇧 English", "tr": "🇹🇷 Türkçe"}
+
+TR = {
+    # --- Page and form
+    "A grounded due-diligence agent for Solana tokens": "Solana tokenleri için kanıta dayalı ön inceleme ajanı",
+    "Seven agents collect, cross-check and challenge CoinGecko and Solana data, then write a memo in which every number is traced to its source.":
+        "Yedi ajan CoinGecko ve Solana verilerini toplar, birbiriyle karşılaştırır ve sorgular; ardından her sayının kaynağını gösteren bir not yazar.",
+    "SYSTEM READY": "SİSTEM HAZIR",
+    "SOLANA MAINNET": "SOLANA ANA AĞ",
+    "Token Investigation": "Token İncelemesi",
+    "🆕 Newest Solana pool": "🆕 En yeni Solana havuzu",
+    "Could not load new pools from CoinGecko.": "CoinGecko'dan yeni havuzlar yüklenemedi.",
+    "Solana token mint address": "Solana token mint adresi",
+    "Paste a token mint address, or pick an example above": "Bir token mint adresi yapıştırın ya da yukarıdan bir örnek seçin",
+    "🚀 START INVESTIGATION": "🚀 İNCELEMEYİ BAŞLAT",
+    "Enter a Solana token address first.": "Önce bir Solana token adresi girin.",
+    "NEXUS agents are investigating...": "NEXUS ajanları inceliyor...",
+    "Multi-Agent Orchestration": "Çoklu Ajan Düzeni",
+    "A Manager agent runs seven specialists on every investigation.": "Her incelemede bir Yönetici ajan yedi uzman ajanı çalıştırır.",
+    "Pick an example or paste a token mint address to start.": "Başlamak için bir örnek seçin ya da bir token mint adresi yapıştırın.",
+    "on-chain checks via Solana RPC": "zincir üstü kontroller Solana RPC ile",
+    "memo by Claude when configured": "not, ayarlıysa Claude tarafından",
+    "Data provided by": "Veriler",
+    "NEXUS is a research and due-diligence tool. Its risk signals are not investment advice and not a guarantee of safety.":
+        "NEXUS bir araştırma ve ön inceleme aracıdır. Risk sinyalleri yatırım tavsiyesi değildir ve güvenlik garantisi vermez.",
+    "Unknown token": "Bilinmeyen token",
+    "READY": "HAZIR",
+    "REPORTED": "RAPORLANDI",
+
+    # --- Agents
+    "Research Agent": "Araştırma Ajanı",
+    "Liquidity Agent": "Likidite Ajanı",
+    "Security Agent": "Güvenlik Ajanı",
+    "Holder Agent": "Sahip Ajanı",
+    "Skeptic Agent": "Şüpheci Ajan",
+    "Auditor Agent": "Denetçi Ajan",
+    "Memo Agent": "Not Ajanı",
+    "Price, market cap and volume": "Fiyat, piyasa değeri ve hacim",
+    "Pools by volume, reserve sanity": "Hacme göre havuzlar, rezerv kontrolü",
+    "Authorities, Token-2022, honeypot": "Yetkiler, Token-2022, honeypot",
+    "Concentration and holder count": "Yoğunlaşma ve sahip sayısı",
+    "Cross-checks CoinGecko vs chain": "CoinGecko'yu zincirle karşılaştırır",
+    "Evidence trail": "Kanıt izi",
+    "Cited memo, numbers verified": "Kaynaklı not, sayılar doğrulanmış",
+
+    # --- Memo
+    "MEMO AGENT": "NOT AJANI",
+    "LOW RISK SIGNALS": "DÜŞÜK RİSK SİNYALLERİ",
+    "REVIEW REQUIRED": "İNCELEME GEREKLİ",
+    "HIGH RISK": "YÜKSEK RİSK",
+    "INSUFFICIENT DATA": "YETERSİZ VERİ",
+    "Serious risk signals found; review the warnings before trading.": "Ciddi risk sinyalleri bulundu; işlem yapmadan önce uyarıları inceleyin.",
+    "Some risk signals need a closer look.": "Bazı risk sinyalleri daha yakından incelenmeli.",
+    "Not enough evidence yet to judge this token.": "Bu tokeni değerlendirmek için henüz yeterli kanıt yok.",
+    "No risk signals found in the checked indicators.": "Kontrol edilen göstergelerde risk sinyali bulunamadı.",
+    "Rule-based writer": "Kural tabanlı yazıcı",
+    "Written by": "Yazan",
+    "grounding check": "kanıt kontrolü",
+    "points verified": "madde doğrulandı",
+    "of": "/",
+    "Claude was not used": "Claude kullanılmadı",
+    "point(s) removed by the grounding check": "madde kanıt kontrolünde çıkarıldı",
+    "What do E# and F# mean?": "E# ve F# ne anlama geliyor?",
+    "E# ids point to the evidence ledger at the bottom of the page: each figure, the endpoint it came from and when. F# ids point to the Skeptic agent's findings. Before the memo is shown, every number in every point is checked against what that point cites; points that do not match are removed.":
+        "E# kimlikleri sayfanın altındaki kanıt defterini gösterir: her rakam, geldiği uç nokta ve zamanı. F# kimlikleri Şüpheci ajanın bulgularını gösterir. Not gösterilmeden önce her maddedeki her sayı, o maddenin gösterdiği kaynakla karşılaştırılır; uymayan maddeler çıkarılır.",
+    "warnings": "uyarı",
+    "evidence_gaps": "kanıt eksiği",
+    "cross_checks": "çapraz kontrol",
+    "notes": "not",
+    "cites no evidence": "kanıt göstermiyor",
+    "Claude API key was rejected.": "Claude API anahtarı reddedildi.",
+    "Claude API rate limit reached; try again shortly.": "Claude API istek sınırına ulaşıldı; biraz sonra tekrar deneyin.",
+    "Could not reach the Claude API.": "Claude API'ye ulaşılamadı.",
+    "Claude declined to write this memo.": "Claude bu notu yazmayı reddetti.",
+    "Claude's memo was cut off.": "Claude'un notu yarıda kesildi.",
+    "Claude returned a memo that is not valid JSON.": "Claude geçerli JSON olmayan bir not döndürdü.",
+
+    # --- Sections and metrics
+    "Market Overview": "Piyasa Özeti",
+    "PRICE": "FİYAT",
+    "MARKET CAP": "PİYASA DEĞERİ",
+    "FDV": "TAM SEYRELTİLMİŞ DEĞER",
+    "24H VOLUME": "24S HACİM",
+    "Risk & Evidence": "Risk ve Kanıt",
+    "Mint authority": "Mint yetkisi",
+    "Freeze authority": "Dondurma yetkisi",
+    "Mint authority:": "Mint yetkisi:",
+    "Freeze authority:": "Dondurma yetkisi:",
+    "Token program:": "Token programı:",
+    "Extensions:": "Eklentiler:",
+    "GeckoTerminal score:": "GeckoTerminal puanı:",
+    "Honeypot (CoinGecko):": "Honeypot (CoinGecko):",
+    "Active": "Aktif",
+    "Revoked": "İptal edilmiş",
+    "Unknown": "Bilinmiyor",
+    "No assessment": "Değerlendirme yok",
+    "No status": "Durum yok",
+    "Warnings": "Uyarılar",
+    "Evidence gaps": "Kanıt eksikleri",
+    "Cross-checks passed": "Geçen çapraz kontroller",
+    "Notes": "Notlar",
+    "Nothing in this category.": "Bu kategoride bir şey yok.",
+    "Holders": "Sahipler",
+    "HOLDERS": "SAHİPLER",
+    "TOP 10 SHARE": "İLK 10 PAYI",
+    "LARGEST HOLDER": "EN BÜYÜK SAHİP",
+    "DEVELOPER SHARE": "GELİŞTİRİCİ PAYI",
+    "No data": "Veri yok",
+    "On-chain holder check skipped: the public Solana RPC limits this call. Set SOLANA_RPC_URL to enable it.":
+        "Zincir üstü sahip kontrolü atlandı: herkese açık Solana RPC bu çağrıyı sınırlıyor. Açmak için SOLANA_RPC_URL ayarlayın.",
+    "Top holders (CoinGecko)": "En büyük sahipler (CoinGecko)",
+    "Verified Liquidity": "Doğrulanmış Likidite",
+    "VERIFIED POOLS": "DOĞRULANMIŞ HAVUZLAR",
+    "CLEAN RESERVES": "TEMİZ REZERVLER",
+    "RESERVES": "REZERVLER",
+    "24H POOL VOLUME": "24S HAVUZ HACMİ",
+    "LARGEST POOL SHARE": "EN BÜYÜK HAVUZ PAYI",
+    "Flagged pool": "İşaretli havuz",
+    "Pool": "Havuz",
+    "Vol": "Hacim",
+    "Address:": "Adres:",
+    "24h volume:": "24s hacim:",
+    "Reserve:": "Rezerv:",
+    "Created:": "Oluşturulma:",
+    "Contains this token:": "Bu tokeni içeriyor:",
+    "Verified": "Doğrulandı",
+    "Auditor & Evidence Ledger": "Denetçi ve Kanıt Defteri",
+    "Sources:": "Kaynaklar:",
+    "Checked at:": "Kontrol zamanı:",
+    "Reports reviewed:": "İncelenen raporlar:",
+    "Research": "Araştırma", "Liquidity": "Likidite", "Security": "Güvenlik",
+    "Holder": "Sahip", "Skeptic": "Şüpheci",
+    "rank": "sıra", "address": "adres", "label": "etiket", "share %": "pay %", "value": "değer",
+    "figure": "rakam", "source": "kaynak", "recorded": "kayıt zamanı", "kind": "tür", "text": "metin",
+
+    # --- Statuses and fixed agent text
+    "ANALYZED": "ANALİZ EDİLDİ",
+    "INCOMPLETE": "EKSİK",
+    "INCOMPLETE EVIDENCE": "EKSİK KANIT",
+    "NO ISSUES FOUND IN CHECKED INDICATORS": "KONTROL EDİLEN GÖSTERGELERDE SORUN YOK",
+    "ISSUER-CONTROLLED STABLECOIN": "İHRAÇÇI KONTROLLÜ STABLECOIN",
+    "NO ACTIVE MINT/FREEZE AUTHORITY": "AKTİF MINT/DONDURMA YETKİSİ YOK",
+    "These checks are not a full smart-contract security audit.": "Bu kontroller tam bir akıllı sözleşme güvenlik denetimi değildir.",
+    "Finding no issue is not proof of safety.": "Sorun bulunmaması güvenli olduğunun kanıtı değildir.",
+    "Every figure shown has an evidence id pointing to the endpoint it came from.": "Gösterilen her rakamın, geldiği uç noktayı gösteren bir kanıt kimliği vardır.",
+    "Large holders include exchanges, pools and treasuries; concentration is a reason to look closer, not proof of risk.":
+        "Büyük sahipler arasında borsalar, havuzlar ve hazineler de vardır; yoğunlaşma daha yakından bakmak için bir nedendir, riskin kanıtı değildir.",
+    "Reserves are as reported by each pool; on their own they do not guarantee real trading depth or an executable price.":
+        "Rezervler her havuzun bildirdiği değerlerdir; tek başlarına gerçek işlem derinliğini ya da gerçekleşebilir bir fiyatı garanti etmezler.",
+    "No trading volume in the last 6 hours.": "Son 6 saatte işlem hacmi yok.",
+    "Reserve reported but no 24h volume.": "Rezerv bildirilmiş ama 24 saatlik hacim yok.",
+    "Solana mint authority data could not be read.": "Solana mint yetkisi verisi okunamadı.",
+    "Solana mint authority data could not be verified.": "Solana mint yetkisi verisi doğrulanamadı.",
+    "Mint authority is active: new tokens can be minted.": "Mint yetkisi aktif: yeni token basılabilir.",
+    "Freeze authority is active: token accounts can be frozen.": "Dondurma yetkisi aktif: token hesapları dondurulabilir.",
+    "Mint account does not look initialized.": "Mint hesabı başlatılmış görünmüyor.",
+    "CoinGecko flags this token as a honeypot (buys may not be sellable).": "CoinGecko bu tokeni honeypot olarak işaretliyor (alınan tokenler satılamayabilir).",
+    "Permanent delegate: an authority can transfer or burn tokens from any account.": "Kalıcı yetkili: bir yetkili herhangi bir hesaptan token transfer edebilir ya da yakabilir.",
+    "Transfer fee: a fee is taken on every transfer.": "Transfer ücreti: her transferde ücret kesilir.",
+    "Transfer hook: a program runs on every transfer and can block it.": "Transfer kancası: her transferde bir program çalışır ve transferi engelleyebilir.",
+    "Default account state: new token accounts can start frozen.": "Varsayılan hesap durumu: yeni token hesapları dondurulmuş başlayabilir.",
+    "Non-transferable: tokens cannot be moved after minting.": "Transfer edilemez: tokenler basıldıktan sonra taşınamaz.",
+    "Pausable: transfers can be paused by an authority.": "Durdurulabilir: transferler bir yetkili tarafından durdurulabilir.",
+    "Token price is not available.": "Token fiyatı mevcut değil.",
+    "Market cap is not available.": "Piyasa değeri mevcut değil.",
+    "No liquidity pool data found.": "Likidite havuzu verisi bulunamadı.",
+    "No pool was verified to contain this token.": "Bu tokeni içerdiği doğrulanan havuz yok.",
+    "Reserves of the matched pools could not be verified.": "Eşleşen havuzların rezervleri doğrulanamadı.",
+    "Holder distribution is not available from CoinGecko yet.": "Sahip dağılımı henüz CoinGecko'da mevcut değil.",
+    "Decimals differ between CoinGecko and the Solana mint account.": "Ondalık basamak sayısı CoinGecko ile Solana mint hesabı arasında farklı.",
+    "Decimals match between CoinGecko and the Solana mint account.": "Ondalık basamak sayısı CoinGecko ile Solana mint hesabında aynı.",
+    "CoinGecko API key is not set (COINGECKO_API_KEY).": "CoinGecko API anahtarı ayarlanmamış (COINGECKO_API_KEY).",
+    "Mint account not found.": "Mint hesabı bulunamadı.",
+    "Mint data could not be read.": "Mint verisi okunamadı.",
+    "Token supply is zero or unavailable.": "Token arzı sıfır ya da mevcut değil.",
+
+    # --- Evidence ledger labels and values
+    "Price (USD)": "Fiyat (USD)",
+    "Market cap (USD)": "Piyasa değeri (USD)",
+    "Fully diluted valuation (USD)": "Tam seyreltilmiş değer (USD)",
+    "24h token volume (USD)": "24s token hacmi (USD)",
+    "Age of the oldest verified pool (days)": "Doğrulanmış en eski havuzun yaşı (gün)",
+    "Verified pools (top 10 by 24h volume)": "Doğrulanmış havuzlar (24s hacme göre ilk 10)",
+    "Reported reserves, verified pools (USD)": "Bildirilen rezervler, doğrulanmış havuzlar (USD)",
+    "Reserves of unflagged pools (USD)": "İşaretsiz havuzların rezervleri (USD)",
+    "24h volume, verified pools (USD)": "24s hacim, doğrulanmış havuzlar (USD)",
+    "Largest unflagged pool share of reserves": "Rezervlerde en büyük işaretsiz havuzun payı",
+    "Pools flagged as unreliable": "Güvenilmez olarak işaretlenen havuzlar",
+    "Mint authority active (on-chain)": "Mint yetkisi aktif (zincir üstü)",
+    "Freeze authority active (on-chain)": "Dondurma yetkisi aktif (zincir üstü)",
+    "Token program (on-chain)": "Token programı (zincir üstü)",
+    "Token-2022 extensions (on-chain)": "Token-2022 eklentileri (zincir üstü)",
+    "Honeypot flag (CoinGecko)": "Honeypot işareti (CoinGecko)",
+    "GeckoTerminal trust score (0-100)": "GeckoTerminal güven puanı (0-100)",
+    "Holder count": "Sahip sayısı",
+    "Top 10 holders' share of supply": "İlk 10 sahibin arz payı",
+    "Largest single holder's share": "En büyük tek sahibin payı",
+    "Developer wallet's share": "Geliştirici cüzdanının payı",
+    "Top 10 token accounts' share (on-chain)": "İlk 10 token hesabının payı (zincir üstü)",
+    "yes": "evet", "no": "hayır", "unknown": "bilinmiyor", "none": "yok",
+}
+
+_AUTH = {"Mint authority": "Mint yetkisi", "Freeze authority": "Dondurma yetkisi"}
+_STATE = {"active": "aktif", "revoked": "iptal edilmiş"}
+
+
+def _age(text):
+    text = text.strip()
+    if text == "under a minute":
+        return "bir dakikadan az"
+    match = re.fullmatch(r"([\d.]+) hours?", text)
+    if match:
+        return f"{match.group(1)} saat"
+    match = re.fullmatch(r"(\d+) minutes?", text)
+    return f"{match.group(1)} dakika" if match else text
+
+
+def _list(text, sep):
+    return sep.join(tr(part.strip().rstrip(".") + ".").rstrip(".") for part in text.split(sep))
+
+
+PATTERNS = [
+    (r"Pool (.+?) \((\S+)\) flagged: (.+?)(?: It holds ([\d.]+%) of verified reserves, so it is not counted as a warning\.)?",
+     lambda m: f"{m[1]} ({m[2]}) havuzu işaretlendi: {tr(m[3])}"
+               + (f" Doğrulanmış rezervlerdeki payı {m[4]} olduğu için uyarı sayılmadı." if m[4] else "")),
+    (r"Reported reserve is (\S+)x the 24h volume; the reserve figure may be unreliable\.",
+     lambda m: f"Bildirilen rezerv 24 saatlik hacmin {m[1]} katı; rezerv rakamı güvenilmez olabilir."),
+    (r"Thin liquidity: unflagged pools hold (\S+) in reserves \(below (\S+)\); a modest sell can move the price sharply\.",
+     lambda m: f"Sığ likidite: işaretsiz havuzlarda {m[1]} rezerv var ({m[2]} altında); küçük bir satış fiyatı sert oynatabilir."),
+    (r"Newly listed: the oldest verified pool is (.+) old\.",
+     lambda m: f"Yeni listelendi: doğrulanmış en eski havuz {_age(m[1])} önce açıldı."),
+    (r"Reserve data reviewed for (\d+) matched pools?\.",
+     lambda m: f"{m[1]} eşleşen havuzun rezerv verisi incelendi."),
+    (r"No pool was verified to contain this token \((\d+) pools could not be verified\)\.",
+     lambda m: f"Bu tokeni içerdiği doğrulanan havuz yok ({m[1]} havuz doğrulanamadı)."),
+    (r"(Mint authority|Freeze authority): CoinGecko and the chain agree \((active|revoked)\)\.",
+     lambda m: f"{_AUTH[m[1]]}: CoinGecko ve zincir aynı bilgiyi veriyor ({_STATE[m[2]]})."),
+    (r"(Mint authority|Freeze authority): CoinGecko reports '(.+)' but the chain shows (active|revoked)\. The chain is authoritative\.",
+     lambda m: f"{_AUTH[m[1]]}: CoinGecko '{m[2]}' diyor ama zincir {_STATE[m[3]]} gösteriyor. Esas alınan zincirdir."),
+    (r"(Mint authority|Freeze authority) is active\.", lambda m: f"{_AUTH[m[1]]} aktif."),
+    (r"Total supply matches the chain within (\S+)\.", lambda m: f"Toplam arz zincirle uyuşuyor (fark {m[1]})."),
+    (r"Total supply differs from the chain by (\S+)\.", lambda m: f"Toplam arz zincirden {m[1]} farklı."),
+    (r"Top 10 share: CoinGecko (\S+) \(owners\) vs chain (\S+) \(token accounts, pool vaults included\)\.",
+     lambda m: f"İlk 10 payı: CoinGecko {m[1]} (sahipler), zincir {m[2]} (token hesapları, havuz kasaları dahil)."),
+    (r"Top 10 holders own (\S+) of supply \(above (\S+)\)\.",
+     lambda m: f"İlk 10 sahip arzın {m[1]} kadarını tutuyor ({m[2]} üzerinde)."),
+    (r"One holder owns (\S+) of supply \(above (\S+)\)\.",
+     lambda m: f"Tek bir sahip arzın {m[1]} kadarını tutuyor ({m[2]} üzerinde)."),
+    (r"Developer wallet holds (\S+) of supply\.", lambda m: f"Geliştirici cüzdanı arzın {m[1]} kadarını tutuyor."),
+    (r"(.+) active; expected for (\S+) \(controlled by (.+)\)\.",
+     lambda m: f"{' ve '.join(_AUTH.get(p, p) for p in m[1].split(' and ')).replace(' ve Dondurma', ' ve dondurma')} aktif; "
+               f"{m[2]} için beklenen bir durum ({m[3]} kontrolünde)."),
+    (r"Issuer-controlled by (.+)\.", lambda m: f"İhraççı {m[1]} tarafından kontrol ediliyor."),
+    (r"(\S+) is a known stablecoin issued by (.+) \(matched by exact mint address\)\. Active mint and freeze "
+     r"authority is expected here: the issuer mints and burns supply and can freeze accounts for legal orders\.",
+     lambda m: f"{m[1]}, {m[2]} tarafından çıkarılan bilinen bir stablecoin (tam mint adresiyle eşleşti). "
+               "Burada aktif mint ve dondurma yetkisi beklenen bir durum: ihraççı arzı basar ve yakar, "
+               "yasal kararlar için hesapları dondurabilir."),
+    # Rule-based memo points
+    (r"Trades at (\S+) with (\S+) of 24h volume\.",
+     lambda m: f"{m[1]} fiyatından işlem görüyor; 24 saatlik hacim {m[2]}."),
+    (r"(\d+) verified pools? reports? (\S+) in reserves\.",
+     lambda m: f"{m[1]} doğrulanmış havuz toplam {m[2]} rezerv bildiriyor."),
+    (r"The top 10 holders own (\S+) of supply\.", lambda m: f"İlk 10 sahip arzın {m[1]} kadarını tutuyor."),
+    (r"Cross-checks between CoinGecko and the Solana chain(?: passed)?: (.+)\.",
+     lambda m: f"CoinGecko ile Solana zinciri karşılaştırmaları: {_list(m[1], '; ')}."),
+    # Grounding check problems and errors
+    (r"cites unknown ids (.+)", lambda m: f"bilinmeyen kimlikler gösteriyor: {m[1]}"),
+    (r"'(.+)' does not match the cited evidence", lambda m: f"'{m[1]}' gösterilen kanıtla uyuşmuyor"),
+    (r"CoinGecko API returned HTTP (\d+)", lambda m: f"CoinGecko API HTTP {m[1]} döndürdü"),
+    (r"Claude API error (\d+)\.", lambda m: f"Claude API hatası {m[1]}."),
+]
+PATTERNS = [(re.compile(pattern, re.S), build) for pattern, build in PATTERNS]
+
+
+def tr(text):
+    """Turkish for an English string; unknown text is returned unchanged."""
+    if not isinstance(text, str) or not text:
+        return text
+    if text in TR:
+        return TR[text]
+    for pattern, build in PATTERNS:
+        match = pattern.fullmatch(text)
+        if match:
+            return build(match)
+    # Several sentences: translate each one that is known.
+    parts = re.split(r"(?<=\.) (?=[A-Z])", text)
+    if len(parts) > 1:
+        return " ".join(tr(part) for part in parts)
+    return text
+
+
+def translator(lang):
+    """Return t(text) for the chosen language."""
+    if lang == "tr":
+        return tr
+    return lambda text: text
