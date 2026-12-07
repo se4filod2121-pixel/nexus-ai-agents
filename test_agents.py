@@ -353,3 +353,19 @@ def test_sharp_rise_is_a_warning_and_missing_history_is_a_gap():
     research = ResearchAgent().run({"token": {"price_usd": "5"}, "ledger": EvidenceLedger(), "price_history": None})
     report = SkepticAgent().run({"research": research, "liquidity": {}, "security": {"mint_info": {"ok": True}}})
     assert "Price history is not available." in report["evidence_gaps"]
+
+
+def test_radar_row_summarises_an_investigation():
+    from radar_view import _row, _age
+    result = {
+        "pool": {"token": "MINT", "name": "X / SOL"}, "source": "new",
+        "reports": {
+            "research": {"findings": {"symbol": "x", "name": "X"}, "history": {"change_7d_pct": 12.0}},
+            "liquidity": {"reserve_excluding_flagged_usd": 1000.0, "total_volume_24h_usd": 500.0, "oldest_pool_age_days": 0.01},
+            "skeptic": {"warnings": ["a", "b"]},
+        },
+        "memo": {"verdict": "HIGH_RISK", "grounding_score": 100.0},
+    }
+    row = _row(result)
+    assert row["symbol"] == "X" and row["turnover"] == 0.5 and row["warnings"] == 2 and row["verdict"] == "HIGH_RISK"
+    assert _age(0.01, None) == "14m" and _age(0.5, None) == "12h" and _age(3, None) == "3d"

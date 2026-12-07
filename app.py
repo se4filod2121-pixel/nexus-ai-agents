@@ -10,6 +10,7 @@ from i18n import LANGUAGES, translator
 from memo import write_memo
 from nexus_engine import fetch_new_pools
 from pipeline import investigate
+import radar_view
 
 st.set_page_config(
     page_title="NEXUS | Grounded due diligence for Solana tokens",
@@ -111,6 +112,13 @@ hr {border-color:#263b60;}
 .verdict-LOW_RISK_SIGNALS {border-color:#1f8a6a; background:#0b2a22;}
 .verdict-label {font-weight:800; letter-spacing:1px; font-size:13px; color:#e8efff;}
 .verdict-headline {font-size:18px; font-weight:700; color:#f1f5ff; margin-top:4px;}
+.stat-strip {display:flex; flex-wrap:wrap; gap:10px; margin:4px 0 14px 0;}
+.stat {
+    flex:1 1 150px; border:1px solid #22324f; border-radius:12px;
+    padding:10px 14px; background:#0d1830;
+}
+.stat-value {font-size:26px; font-weight:800; line-height:1.1;}
+.stat-label {font-size:11px; letter-spacing:.6px; color:#9fb0cc; margin-top:3px;}
 .cite {
     display:inline-block; font-size:11px; padding:1px 6px; margin-left:4px;
     border-radius:8px; border:1px solid #2d5a8c; color:#8fc3ff; background:#0d2036;
@@ -219,6 +227,28 @@ st.markdown(f"""
   </div>
 </div>
 """, unsafe_allow_html=True)
+
+# --- Two views: the scout's radar over new pools, and one token in depth.
+VIEWS = {"radar": "📡 Radar", "investigate": "🔎 Investigate"}
+if "view" not in st.session_state:
+    st.session_state["view"] = "investigate" if st.query_params.get("view") == "investigate" else "radar"
+
+def open_investigation(mint):
+    st.session_state["mint_input"] = mint
+    st.session_state["run_now"] = True
+    st.session_state["view"] = "investigate"
+
+view = st.segmented_control(
+    "View", list(VIEWS), format_func=lambda v: t(VIEWS[v]), key="view",
+    label_visibility="collapsed", width="stretch",
+) or "radar"
+if view == "radar":
+    radar_view.render(t, money_short, open_investigation)
+    st.caption(
+        f"{t('Data provided by')} [CoinGecko](https://www.coingecko.com/en/api) · "
+        f"{t('on-chain checks via Solana RPC')} · {t('memo by Claude when configured')}"
+    )
+    st.stop()
 
 st.markdown(f"### 🔎 {t('Token Investigation')}")
 if "mint_input" not in st.session_state:

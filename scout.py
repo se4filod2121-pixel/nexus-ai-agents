@@ -15,6 +15,7 @@ to Telegram.
 import argparse
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,20 +34,29 @@ VERDICT_ORDER = {"HIGH_RISK": 0, "REVIEW_REQUIRED": 1, "INSUFFICIENT_DATA": 2, "
 VERDICT_ICON = {"HIGH_RISK": "🔴", "REVIEW_REQUIRED": "🟠", "INSUFFICIENT_DATA": "⚪", "LOW_RISK_SIGNALS": "🟢"}
 
 
-def scout(limit=10, source="new"):
-    """Investigate the base tokens of the newest (or trending) pools."""
-    seen, results = set(), []
+def scout(limit=10, source="new", workers=4):
+    """Investigate the base tokens of the newest (or trending) pools.
+
+    Tokens are investigated in parallel (workers threads); results are
+    ranked from highest to lowest risk.
+    """
+    seen, candidates = set(), []
     kind = "trending_pools" if source == "trending" else "new_pools"
     for pool in fetch_new_pools(limit=limit * 2, kind=kind):
         token = pool["token"]
         if token in seen or token in SKIP_TOKENS:
             continue
         seen.add(token)
-        # The public RPC rate-limits the largest-accounts call; the scout skips it.
-        outcome = investigate(token, with_rpc_holders=False)
-        results.append({"pool": pool, **outcome})
-        if len(results) >= limit:
+        candidates.append(pool)
+        if len(candidates) >= limit:
             break
+
+    def run(pool):
+        # The public RPC rate-limits the largest-accounts call; the scout skips it.
+        return {"pool": pool, "source": source, **investigate(pool["token"], with_rpc_holders=False)}
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+        results = list(executor.map(run, candidates))
     results.sort(key=lambda r: VERDICT_ORDER.get((r.get("memo") or {}).get("verdict"), 9))
     return results
 
