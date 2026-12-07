@@ -1,5 +1,6 @@
 import base64
 import os
+import re
 import time
 
 import requests
@@ -121,11 +122,27 @@ def fetch_token_data(mint):
         }
 
     except requests.RequestException as error:
-        return {"ok": False, "error": str(error)}
+        return {"ok": False, "error": safe_error(error)}
 
 
 ONCHAIN_BASE = f"{BASE_URL}/onchain/networks/solana"
 TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+
+
+_SECRET_QUERY = re.compile(r"((?:api[-_]?key|key|token|secret)=)[^&\s'\"]+", re.IGNORECASE)
+
+
+def safe_error(error):
+    """Error text that is safe to show: hides the RPC address and any key in a URL.
+
+    requests puts the full URL in its messages ("429 ... for url: https://...?api-key=..."),
+    and SOLANA_RPC_URL usually carries a provider key.
+    """
+    text = str(error)
+    private_rpc = os.getenv("SOLANA_RPC_URL", "").strip()
+    if private_rpc:
+        text = text.replace(private_rpc, "<Solana RPC>")
+    return _SECRET_QUERY.sub(r"\1***", text)
 
 
 def rpc_url():
@@ -209,7 +226,7 @@ def fetch_largest_accounts(mint):
             "top10_share_pct": sum(shares[:10]),
         }
     except (requests.RequestException, ValueError, TypeError) as error:
-        return {"ok": False, "error": str(error)}
+        return {"ok": False, "error": safe_error(error)}
 
 
 def fetch_token2022_extensions(mint):
@@ -274,7 +291,7 @@ def fetch_solana_mint_info(mint):
         }
 
     except Exception as error:
-        return {"ok": False, "error": str(error)}
+        return {"ok": False, "error": safe_error(error)}
 
 
 
@@ -394,7 +411,7 @@ def fetch_price_history(pool_address, mint, days=31):
             return {"ok": False, "error": "No price history for this pool yet."}
         return {"ok": True, "pool": pool_address, "closes": closes}
     except (requests.RequestException, ValueError, TypeError) as error:
-        return {"ok": False, "error": str(error)}
+        return {"ok": False, "error": safe_error(error)}
 
 
 JUPITER_QUOTE_URL = os.getenv("JUPITER_QUOTE_URL", "https://lite-api.jup.ag/swap/v1/quote")
@@ -482,7 +499,7 @@ def fetch_wallet_tokens(owner):
                 if info.get("mint") and amount > 0:
                     tokens[info["mint"]] = tokens.get(info["mint"], 0) + amount
     except (requests.RequestException, ValueError, TypeError) as error:
-        return {"ok": False, "error": str(error) or "Solana RPC could not be read."}
+        return {"ok": False, "error": safe_error(error) or "Solana RPC could not be read."}
     return {"ok": True, "tokens": tokens}
 
 

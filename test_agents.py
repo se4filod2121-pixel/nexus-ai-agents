@@ -444,3 +444,15 @@ def test_rule_memo_puts_the_most_serious_warning_first(monkeypatch):
     memo = write_memo(reports)
     assert memo["points"][0]["text"].startswith("No sell route")
     assert memo["verdict"] == "HIGH_RISK"
+
+
+def test_safe_error_hides_rpc_key(monkeypatch):
+    import nexus_engine
+    url = "https://mainnet.helius-rpc.com/?api-key=00000000-test-key"
+    monkeypatch.setenv("SOLANA_RPC_URL", url)
+    message = f"429 Client Error: Too Many Requests for url: {url}"
+    shown = nexus_engine.safe_error(Exception(message))
+    assert "test-key" not in shown and "<Solana RPC>" in shown
+    monkeypatch.delenv("SOLANA_RPC_URL")
+    shown = nexus_engine.safe_error(Exception("failed for url: https://x.example/rpc?api-key=abc123&x=1"))
+    assert "abc123" not in shown and "api-key=***" in shown
