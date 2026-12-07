@@ -5,6 +5,7 @@ Shared by the Streamlit app and the scout, so both run exactly the same checks.
 from agents import ManagerAgent
 from memo import write_memo
 from nexus_engine import (
+    fetch_exit_quotes,
     fetch_largest_accounts,
     fetch_price_history,
     fetch_solana_mint_info,
@@ -15,7 +16,7 @@ from nexus_engine import (
 )
 
 
-def investigate(mint, with_memo=True, with_rpc_holders=True):
+def investigate(mint, with_memo=True, with_rpc_holders=True, exit_sizes=(100, 1_000, 10_000)):
     """Return {"ok": True, "reports": ..., "memo": ...} or {"ok": False, "error": ...}."""
     mint = mint.strip()
     result = fetch_token_data(mint)
@@ -24,9 +25,12 @@ def investigate(mint, with_memo=True, with_rpc_holders=True):
 
     pools = verify_pool_membership(mint, result.get("pools", []))
     main_pool = next((pool for pool in pools if pool.get("token_match") is True), None)
+    token = result.get("token", {})
     data = {
         "mint": mint,
-        "token": result.get("token", {}),
+        "token": token,
+        "exit_quotes": fetch_exit_quotes(mint, token.get("decimals"), token.get("price_usd"), exit_sizes)
+        if exit_sizes else None,
         "pools": pools,
         "price_history": fetch_price_history(main_pool.get("address") if main_pool else None, mint),
         "mint_info": fetch_solana_mint_info(mint),

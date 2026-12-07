@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
 
+import risk
 from evidence import EvidenceLedger, format_value
 
 CG_TOKEN = "CoinGecko GET /onchain/networks/solana/tokens/{address}"
 CG_POOLS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/pools"
 CG_OHLCV = "CoinGecko GET /onchain/networks/solana/pools/{pool}/ohlcv/day"
+JUP_QUOTE = "Jupiter GET /swap/v1/quote (sell token for a stablecoin)"
 CG_INFO = "CoinGecko GET /onchain/networks/solana/tokens/{address}/info"
 CG_HOLDERS = "CoinGecko GET /onchain/networks/solana/tokens/{address}/top_holders"
 RPC_MINT = "Solana RPC getAccountInfo (mint account)"
@@ -378,6 +380,39 @@ class HolderAgent:
         }
 
 
+class ExitAgent:
+    """Can you get out? Sells of $100, $1,000 and $10,000 quoted on Jupiter."""
+    name = "Exit Agent"
+
+    def run(self, data):
+        raw = data.get("exit_quotes")
+        if not raw:
+            return {"agent": self.name, "status": "NOT TESTED", "quotes": [], "evidence": {}}
+        if not raw.get("ok"):
+            return {"agent": self.name, "status": "NOT TESTED", "quotes": [], "evidence": {},
+                    "error": raw.get("error")}
+        evidence = {}
+        for quote in raw["quotes"]:
+            size = f"${quote['size_usd']:,}"
+            if quote.get("error"):
+                evidence[f"route_{quote['size_usd']}"] = record(
+                    data, f"Sell {size}: Jupiter route found", False, JUP_QUOTE, note=quote["error"])
+                continue
+            evidence[f"received_{quote['size_usd']}"] = record(
+                data, f"Sell {size}: USD received", quote["received_usd"], JUP_QUOTE, "usd", note=quote.get("route"))
+            evidence[f"loss_{quote['size_usd']}"] = record(
+                data, f"Sell {size}: value lost", quote["loss_pct"], JUP_QUOTE, "pct")
+        routed = [q for q in raw["quotes"] if not q.get("error")]
+        reference = next((q for q in raw["quotes"] if q["size_usd"] == 1_000), raw["quotes"][0])
+        if not routed:
+            status = "NO SELL ROUTE"
+        elif reference.get("error") or (reference.get("loss_pct") or 0) >= SkepticAgent.EXIT_LOSS_WARNING:
+            status = "HIGH EXIT COST"
+        else:
+            status = "SELLABLE"
+        return {"agent": self.name, "status": status, "quotes": raw["quotes"], "evidence": evidence}
+
+
 class SkepticAgent:
     """Challenges the other reports: missing evidence, contradictions between sources."""
     name = "Skeptic Agent"
@@ -387,6 +422,8 @@ class SkepticAgent:
     DRAWDOWN_WARNING = -70.0   # % drop from the 30-day high that raises a warning
     PUMP_WARNING = 300.0       # % rise in 7 days that raises a warning
     PRICE_CLOSE_TOLERANCE = 15.0  # % gap allowed between the live price and today's daily close
+    EXIT_LOSS_WARNING = 10.0   # % of a $1,000 sell lost to price impact and fees that raises a warning
+    EXIT_TRAP = 25.0           # % lost that counts as a serious exit risk
 
     def run(self, reports, data=None):
         data = data or {}
@@ -574,6 +611,42 @@ class SkepticAgent:
         else:
             evidence_gaps.append("Price history is not available.")
 
+        # Cross-check 7: can a holder get out? Jupiter sell quotes vs the CoinGecko price.
+        exit_report = reports.get("exit") or {}
+        quotes = exit_report.get("quotes") or []
+        if exit_report.get("error"):
+            evidence_gaps.append(f"Exit test could not run: {exit_report['error']}")
+        elif quotes:
+            reference = next((q for q in quotes if q["size_usd"] == 1_000), quotes[0])
+            size = f"${reference['size_usd']:,}"
+            if all(q.get("error") for q in quotes):
+                warnings.append(
+                    f"No sell route: Jupiter found no way to sell even ${quotes[0]['size_usd']:,} "
+                    "of this token for a stablecoin, so it may not be sellable."
+                )
+            elif reference.get("error"):
+                warnings.append(f"Exit trap risk: Jupiter found no route to sell {size} of this token for a stablecoin.")
+            else:
+                received = format_value({"value": reference["received_usd"], "unit": "usd"})
+                loss = reference["loss_pct"]
+                if loss >= self.EXIT_TRAP:
+                    warnings.append(
+                        f"Exit trap risk: selling {size} on Jupiter returns {received} ({loss:.2f}% lost to price impact and fees)."
+                    )
+                elif loss >= self.EXIT_LOSS_WARNING:
+                    warnings.append(
+                        f"Costly exit: selling {size} on Jupiter returns {received} ({loss:.2f}% lost to price impact and fees)."
+                    )
+                elif loss <= -5:
+                    notes.append(
+                        f"Jupiter pays {abs(loss):.2f}% more than the CoinGecko price for a {size} sell; one of the two prices is stale."
+                    )
+                else:
+                    outcome = f"{loss:.2f}% lost" if loss >= 0 else f"{abs(loss):.2f}% above the CoinGecko price"
+                    cross_checks.append(
+                        f"A {size} sell routes on Jupiter and returns {received} ({outcome}), in line with the CoinGecko price."
+                    )
+
         status = (
             "REVIEW REQUIRED" if warnings
             else "INCOMPLETE EVIDENCE" if evidence_gaps
@@ -615,6 +688,7 @@ class ManagerAgent:
         self.liquidity = LiquidityAgent()
         self.security = SecurityAgent()
         self.holders = HolderAgent()
+        self.exit = ExitAgent()
         self.skeptic = SkepticAgent()
         self.auditor = AuditorAgent()
 
@@ -627,6 +701,7 @@ class ManagerAgent:
         reports["liquidity"] = self.liquidity.run(data)
         reports["security"] = self.security.run(data)
         reports["holders"] = self.holders.run(data)
+        reports["exit"] = self.exit.run(data)
 
         # Skeptic independently challenges the specialist reports and
         # cross-checks CoinGecko against the chain.
@@ -634,6 +709,9 @@ class ManagerAgent:
 
         # Auditor records which reports were reviewed.
         reports["auditor"] = self.auditor.run(reports, ledger)
+
+        # Risk score: points for each warning and gap, so it is fully explained.
+        reports["risk"] = risk.score(reports["skeptic"])
 
         reports["evidence"] = ledger.as_list()
         return reports

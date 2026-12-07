@@ -157,6 +157,14 @@ def write_memo_with_rules(reports, context):
     for finding in warnings[:3]:
         points.append({"text": finding["text"], "citations": [finding["id"]]})
 
+    exit_label = "Sell $1,000: USD received"
+    if show(exit_label) and not any("Jupiter" in f["text"] for f in warnings):
+        lost = show("Sell $1,000: value lost") or ""
+        outcome = f"{lost.lstrip('-')} above the CoinGecko price" if lost.startswith("-") else f"{lost} lost"
+        points.append({
+            "text": f"Selling $1,000 on Jupiter returns {show(exit_label)} ({outcome}).",
+            "citations": cite(exit_label, "Sell $1,000: value lost"),
+        })
     if show("Price (USD)") and show("24h token volume (USD)"):
         points.append({
             "text": f"Trades at {show('Price (USD)')} with {show('24h token volume (USD)')} of 24h volume.",
@@ -201,7 +209,7 @@ def write_memo_with_rules(reports, context):
     status = skeptic.get("status")
     serious = any(
         key in f["text"] for f in warnings
-        for key in ("honeypot", "Mint authority is active", "Thin liquidity")
+        for key in ("honeypot", "Mint authority is active", "Thin liquidity", "No sell route", "Exit trap risk")
     )
     verdict = (
         "HIGH_RISK" if serious

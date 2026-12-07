@@ -1,5 +1,6 @@
 import base64
 import os
+import time
 
 import requests
 import streamlit as st
@@ -394,3 +395,68 @@ def fetch_price_history(pool_address, mint, days=31):
         return {"ok": True, "pool": pool_address, "closes": closes}
     except (requests.RequestException, ValueError, TypeError) as error:
         return {"ok": False, "error": str(error)}
+
+
+JUPITER_QUOTE_URL = os.getenv("JUPITER_QUOTE_URL", "https://lite-api.jup.ag/swap/v1/quote")
+USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+
+
+def fetch_exit_quotes(mint, decimals, price_usd, sizes_usd=(100, 1_000, 10_000)):
+    """Ask Jupiter what selling the token for a stablecoin (USDC; USDT for
+    USDC itself; both have 6 decimals) would return.
+
+    For each USD size, the token amount is size / CoinGecko price. Returns
+    {"ok": True, "quotes": [{"size_usd", "received_usd", "loss_pct",
+    "price_impact_pct", "route", "error"}]} or {"ok": False, "error": ...}.
+    A quote with "error" means Jupiter found no way to sell that amount.
+    """
+    output_mint = USDT_MINT if mint == USDC_MINT else USDC_MINT
+    try:
+        decimals = int(decimals)
+        price_usd = float(price_usd)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Price or decimals unknown, so the sell size cannot be set."}
+    if price_usd <= 0:
+        return {"ok": False, "error": "Price unknown, so the sell size cannot be set."}
+
+    quotes = []
+    for size in sizes_usd:
+        amount = int(size / price_usd * 10 ** decimals)
+        quote = {"size_usd": size, "received_usd": None, "loss_pct": None,
+                 "price_impact_pct": None, "route": None, "error": None}
+        for attempt in range(3):
+            try:
+                response = requests.get(
+                    JUPITER_QUOTE_URL,
+                    params={"inputMint": mint, "outputMint": output_mint, "amount": amount,
+                            "slippageBps": 500, "restrictIntermediateTokens": "true"},
+                    timeout=15,
+                )
+            except requests.RequestException as error:
+                quote["error"] = f"Jupiter could not be reached ({type(error).__name__})."
+                break
+            if response.status_code == 429 and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = {}
+            if response.status_code == 200 and payload.get("outAmount"):
+                received = int(payload["outAmount"]) / 1e6
+                quote.update(
+                    received_usd=received,
+                    loss_pct=(1 - received / size) * 100,
+                    price_impact_pct=float(payload.get("priceImpactPct") or 0) * 100,
+                    route=" → ".join(
+                        step.get("swapInfo", {}).get("label", "?") for step in payload.get("routePlan", [])
+                    ),
+                )
+            else:
+                quote["error"] = payload.get("error") or f"Jupiter returned HTTP {response.status_code}."
+            break
+        quotes.append(quote)
+        if quote["error"] and "reached" in quote["error"]:
+            return {"ok": False, "error": quote["error"]}
+    return {"ok": True, "quotes": quotes, "output": "USDT" if output_mint == USDT_MINT else "USDC"}

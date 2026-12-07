@@ -11,6 +11,7 @@ from memo import write_memo
 from nexus_engine import fetch_new_pools
 from pipeline import investigate
 import radar_view
+import ui
 
 st.set_page_config(
     page_title="NEXUS | Grounded due diligence for Solana tokens",
@@ -125,6 +126,7 @@ hr {border-color:#263b60;}
 }
 </style>
 """, unsafe_allow_html=True)
+st.markdown(f"<style>{ui.CSS}</style>", unsafe_allow_html=True)
 
 # --- Language: ?lang=tr in the URL opens the Turkish page directly.
 if "lang" not in st.session_state:
@@ -220,7 +222,7 @@ st.markdown(f"""
     {t("A grounded due-diligence agent for Solana tokens")}
   </div>
   <div class="nexus-sub">
-    {t("Seven agents collect, cross-check and challenge CoinGecko and Solana data, then write a memo in which every number is traced to its source.")}
+    {t("Eight agents collect, cross-check and challenge CoinGecko, Solana and Jupiter data, test whether the token can be sold, then write a memo in which every number is traced to its source.")}
   </div>
   <div style="margin-top:15px;color:#55e6d0;">
     ● {t("SYSTEM READY")} &nbsp;&nbsp; | &nbsp;&nbsp; {t("SOLANA MAINNET")}
@@ -293,12 +295,13 @@ AGENT_CARDS = [
     ("👥", "Holder Agent", "holders", "Concentration and holder count"),
     ("⚖️", "Skeptic Agent", "skeptic", "Cross-checks CoinGecko vs chain"),
     ("📋", "Auditor Agent", "auditor", "Evidence trail"),
+    ("🚪", "Exit Agent", "exit", "Can you sell? Jupiter quotes"),
     ("📝", "Memo Agent", None, "Cited memo, numbers verified"),
 ]
 
 if "nexus" not in st.session_state:
     st.markdown(f"### 🧠 {t('Multi-Agent Orchestration')}")
-    st.caption(t("A Manager agent runs seven specialists on every investigation."))
+    st.caption(t("A Manager agent runs eight specialists on every investigation."))
     cols = st.columns(4)
     for index, (symbol, name, _, desc) in enumerate(AGENT_CARDS):
         with cols[index % 4]:
@@ -377,6 +380,19 @@ with st.expander(t("What do E# and F# mean?")):
             {"id": f["id"], t("kind"): t(f["kind"]), t("text"): t(f["text"])}
             for f in findings_list
         ]))
+
+# --- Risk score and exit test: the two answers a trader wants first.
+risk_col, exit_col = st.columns([1, 1.25])
+with risk_col:
+    st.markdown(ui.risk_card(reports.get("risk"), t, ui.finding_ids(memo)), unsafe_allow_html=True)
+with exit_col.container(border=True):
+    exit_report = reports.get("exit", {})
+    st.markdown(f"**🚪 {t('Can you get out?')}** · {t(exit_report.get('status', 'NOT TESTED'))}")
+    if exit_report.get("quotes"):
+        st.markdown(ui.exit_table(exit_report, t, money_short), unsafe_allow_html=True)
+        st.caption(t("Live Jupiter quotes for selling the token into a stablecoin, sized at the CoinGecko price. Loss = price impact, fees and any gap between the two prices."))
+    else:
+        st.caption(t(exit_report.get("error") or "Exit test not run."))
 
 # --- Agent status row
 st.markdown(f"### 🧠 {t('Multi-Agent Orchestration')}")
