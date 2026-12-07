@@ -53,7 +53,7 @@ def scout(limit=10, source="new", workers=4):
 
     def run(pool):
         # The public RPC rate-limits the largest-accounts call; the scout skips it.
-        return {"pool": pool, "source": source, **investigate(pool["token"], with_rpc_holders=False)}
+        return {"pool": pool, "source": source, **investigate(pool["token"], with_rpc_holders=False, exit_sizes=(1_000,))}
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
         results = list(executor.map(run, candidates))

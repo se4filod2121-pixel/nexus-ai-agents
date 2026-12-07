@@ -14,6 +14,7 @@ import streamlit as st
 
 from agents import short_address
 from scout import scout
+import ui
 
 SHORT = {"HIGH_RISK": "HIGH", "REVIEW_REQUIRED": "REVIEW", "INSUFFICIENT_DATA": "NO DATA", "LOW_RISK_SIGNALS": "LOW"}
 VERDICT_STYLE = {
@@ -43,6 +44,9 @@ def _row(result):
     history = reports.get("research", {}).get("history") or {}
     skeptic = reports.get("skeptic", {})
     memo = result.get("memo") or {}
+    risk = reports.get("risk") or {}
+    quotes = (reports.get("exit") or {}).get("quotes") or []
+    quote = next((q for q in quotes if q["size_usd"] == 1_000), quotes[0] if quotes else None)
     reserve = liquidity.get("reserve_excluding_flagged_usd") or liquidity.get("total_reported_reserve_usd")
     volume = liquidity.get("total_volume_24h_usd")
     age_days = liquidity.get("oldest_pool_age_days")
@@ -58,6 +62,10 @@ def _row(result):
         "change_7d": history.get("change_7d_pct"),
         "warnings": len(skeptic.get("warnings", [])),
         "grounding": memo.get("grounding_score"),
+        "score": risk.get("score"),
+        "band": risk.get("band"),
+        "exit_loss": None if not quote or quote.get("error") else quote.get("loss_pct"),
+        "no_route": bool(quote and quote.get("error")),
         "source": result.get("source", "new"),
     }
 
@@ -89,14 +97,16 @@ def render(t, money_short, open_investigation):
     order = {"HIGH_RISK": 0, "REVIEW_REQUIRED": 1, "INSUFFICIENT_DATA": 2, "LOW_RISK_SIGNALS": 3}
     rows = pd.DataFrame([_row(r) for r in results])
     rows = rows.assign(rank=rows["verdict"].map(order)).sort_values(
-        ["rank", "warnings"], ascending=[True, False]).drop(columns="rank")
+        ["score", "rank"], ascending=[False, True]).drop(columns="rank")
     by_mint = {r["pool"]["token"]: r for r in results}
 
     # --- Stat strip
     counts = rows["verdict"].value_counts()
     grounding = rows["grounding"].dropna()
+    sellable = int((rows["exit_loss"].fillna(100) < 10).sum())
     tiles = [
         (t("TOKENS SCANNED"), len(rows), "#dbe6ff"),
+        (t("SELLABLE UNDER 10% LOSS"), f"{sellable}/{len(rows)}", "#55e6d0"),
         (t("HIGH RISK"), int(counts.get("HIGH_RISK", 0)), VERDICT_STYLE["HIGH_RISK"][1]),
         (t("REVIEW REQUIRED"), int(counts.get("REVIEW_REQUIRED", 0)), VERDICT_STYLE["REVIEW_REQUIRED"][1]),
         (t("LOW RISK SIGNALS"), int(counts.get("LOW_RISK_SIGNALS", 0)), VERDICT_STYLE["LOW_RISK_SIGNALS"][1]),
@@ -132,20 +142,30 @@ def render(t, money_short, open_investigation):
     # --- Screening queue
     with left.container(border=True):
         st.markdown(f"**{t('Screening queue')}** · {len(view)} {t('tokens, highest risk first')}")
+        def exit_text(row):
+            if row["no_route"]:
+                return f"⛔ {t('NO ROUTE')}"
+            if row["exit_loss"] is None or (isinstance(row["exit_loss"], float) and math.isnan(row["exit_loss"])):
+                return "—"
+            return f"-{row['exit_loss']:.1f}%"
+
         table = pd.DataFrame({
             t("Token"): view["symbol"],
+            t("Score"): view["score"].fillna(0).astype(int),
             t("Risk"): [f"{VERDICT_STYLE[v][0]} {t(SHORT[v])}" for v in view["verdict"]],
             t("Liquidity"): [money_short(v) if v else "—" for v in view["reserve"]],
             t("24h vol"): [money_short(v) if v else "—" for v in view["volume"]],
             t("Age"): [_age(v, t) for v in view["age_days"]],
             "7d": [f"{v:+.0f}%" if v is not None and not math.isnan(v) else "—" for v in view["change_7d"]],
-            t("Warnings"): view["warnings"],
+            t("Sell $1k"): [exit_text(row) for _, row in view.iterrows()],
         })
         event = st.dataframe(
             table, hide_index=True, width="stretch", height=min(38 * (len(table) + 1) + 4, 460),
             on_select="rerun", selection_mode="single-row", key="radar_table",
+            column_config={t("Score"): st.column_config.ProgressColumn(
+                t("Score"), min_value=0, max_value=100, format="%d", help=t("Risk score: sum of the Skeptic's findings, 0 to 100."))},
         )
-        st.caption(t("Tap a row to see its memo."))
+        st.caption(t("Tap a row to see its memo. Sell $1k: value lost selling $1,000 on Jupiter right now."))
     selected_rows = event.selection.rows if event and event.selection else []
     selected = view.iloc[selected_rows[0]] if selected_rows else (view.iloc[0] if len(view) else None)
 
@@ -199,9 +219,12 @@ def render(t, money_short, open_investigation):
             f'<div class="verdict-headline">{escape(mt(memo.get("headline", "")))}</div></div>',
             unsafe_allow_html=True,
         )
+        risk_col, memo_col = st.columns([1, 1.6])
+        risk_col.markdown(ui.risk_card(result["reports"].get("risk"), t, ui.finding_ids(memo), max_factors=5),
+                          unsafe_allow_html=True)
         for point in memo.get("points", [])[:4]:
             chips = "".join(f'<span class="cite">{escape(c)}</span>' for c in point.get("citations", []))
-            st.markdown(f"- {escape(mt(point['text']))} {chips}", unsafe_allow_html=True)
+            memo_col.markdown(f"- {escape(mt(point['text']))} {chips}", unsafe_allow_html=True)
         points = len(memo.get("points", []))
         total = points + len(memo.get("rejected_points", []))
         st.caption(f"{t('grounding check')}: {points} {t('of')} {total} {t('points verified')} · "

@@ -268,7 +268,7 @@ def test_scout_brief_ranks_and_cites(monkeypatch):
     import scout
     from datetime import datetime, timezone
 
-    def fake_investigate(mint, with_rpc_holders=False):
+    def fake_investigate(mint, **kwargs):
         verdict = "HIGH_RISK" if mint == "risky" else "LOW_RISK_SIGNALS"
         return {
             "ok": True,
@@ -369,3 +369,43 @@ def test_radar_row_summarises_an_investigation():
     row = _row(result)
     assert row["symbol"] == "X" and row["turnover"] == 0.5 and row["warnings"] == 2 and row["verdict"] == "HIGH_RISK"
     assert _age(0.01, None) == "14m" and _age(0.5, None) == "12h" and _age(3, None) == "3d"
+
+
+def test_risk_score_is_the_sum_of_explained_factors():
+    import risk
+    result = risk.score({
+        "warnings": [
+            "No sell route: Jupiter found no way to sell even $100 of this token for a stablecoin, so it may not be sellable.",
+            "Thin liquidity: unflagged pools hold $411 in reserves (below $50,000); a modest sell can move the price sharply.",
+            "Newly listed: the oldest verified pool is 1 minute old.",
+        ],
+        "evidence_gaps": ["a", "b", "c", "d", "e", "f"],
+    })
+    assert result["factors"][0]["factor"] == "Cannot be sold"
+    assert result["score"] == 45 + 20 + 10 + 15 and result["band"] == "CRITICAL"
+    assert risk.score({"warnings": [], "evidence_gaps": []}) == {"score": 0, "band": "LOW", "factors": []}
+
+
+def test_exit_agent_and_skeptic_exit_checks():
+    from agents import ExitAgent
+    from evidence import EvidenceLedger
+
+    def run(quotes):
+        data = {"ledger": EvidenceLedger(), "exit_quotes": {"ok": True, "quotes": quotes}}
+        exit_report = ExitAgent().run(data)
+        skeptic = SkepticAgent().run({"research": {"findings": {}}, "liquidity": {}, "exit": exit_report,
+                                      "security": {"mint_info": {"ok": True}}})
+        return exit_report, skeptic
+
+    def q(size, received=None, error=None):
+        return {"size_usd": size, "received_usd": received, "error": error,
+                "loss_pct": None if received is None else (1 - received / size) * 100}
+
+    report, skeptic = run([q(100, 99.5), q(1_000, 993.0), q(10_000, 9_890.0)])
+    assert report["status"] == "SELLABLE"
+    assert any("returns $993.00 (0.70% lost)" in c for c in skeptic["cross_checks"]), skeptic
+    report, skeptic = run([q(100, 92.0), q(1_000, 640.0), q(10_000, 1_500.0)])
+    assert report["status"] == "HIGH EXIT COST"
+    assert any(w.startswith("Exit trap risk: selling $1,000 on Jupiter returns $640.00") for w in skeptic["warnings"])
+    report, skeptic = run([q(100, error="No routes found"), q(1_000, error="No routes found")])
+    assert report["status"] == "NO SELL ROUTE" and any("No sell route" in w for w in skeptic["warnings"])
