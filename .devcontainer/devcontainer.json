@@ -1,0 +1,10 @@
+{
+  "name": "NEXUS",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postCreateCommand": "pip install -r requirements.txt",
+  "postStartCommand": "nohup bash scripts/autorun.sh > /tmp/nexus-autorun.out 2>&1 &",
+  "forwardPorts": [8503],
+  "portsAttributes": {
+    "8503": { "label": "NEXUS app", "onAutoForward": "openBrowser" }
+  }
+}
