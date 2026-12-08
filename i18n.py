@@ -39,6 +39,7 @@ TR = {
 
     "Share this report": "Bu raporu paylaş",
     "tested on": "test:",
+    "Investigate another token": "Başka bir token incele",
     "Latest scout run": "Tarayıcının son çalışması",
     "tokens": "token",
     "Loading the live scan; this is what the scout found on its last run.": "Canlı tarama yükleniyor; bu, tarayıcının son çalışmasında bulduğu sonuç.",
