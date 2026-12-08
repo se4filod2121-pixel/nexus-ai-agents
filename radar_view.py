@@ -26,10 +26,16 @@ VERDICT_STYLE = {
 }
 
 
+RADAR_PER_SOURCE = 15  # newest + trending pools: up to 30 tokens per scan
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def scan(limit):
     """New and trending pools, investigated in parallel; cached for 5 minutes."""
-    results = scout(limit, "new", workers=4) + scout(limit, "trending", workers=4)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        new, trending = pool.map(lambda source: scout(limit, source, workers=4), ("new", "trending"))
+    results = new + trending
     seen, unique = set(), []
     for result in results:
         if result["pool"]["token"] not in seen:
@@ -125,7 +131,7 @@ def render(t, money_short, open_investigation):
     preview = st.empty()
     _preview_last_run(preview, t)
     with st.spinner(t("The scout is screening new and trending pools...")):
-        results = [r for r in scan(8) if r.get("ok")]
+        results = [r for r in scan(RADAR_PER_SOURCE) if r.get("ok")]
     preview.empty()
     if not results:
         st.warning(t("Could not load new pools from CoinGecko."))
