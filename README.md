@@ -236,13 +236,15 @@ pools and the mint's authorities. Built on top of it since then:
 - the Memo agent (Claude with structured output, or rules) and the grounding verifier;
 - 30-day price history from pool OHLCV, with pump and drawdown warnings;
 - data-consistency checks (market cap vs FDV, live price vs daily close);
-- the scout over new and trending pools, with briefs and Telegram, running daily on GitHub Actions;
-- the Radar view: the scout's live screening queue, risk map and memo panel in the app;
+- the scout over new and trending pools, with briefs and Telegram, running every 6 hours on GitHub Actions (the `nexus-scout[bot]` commits);
+- the Radar view: the scout's live screening queue (30 tokens, new and trending scanned in parallel), risk map and memo panel, showing the scout's last saved run at once while the live scan loads;
 - the Exit agent: Jupiter sell quotes at three sizes, with no-route, exit-trap and costly-exit warnings;
 - the 0–100 risk score with explained factors;
-- the wallet check: every token in a wallet, its exit value and its risk;
+- the wallet check: every token in a wallet, its exit value and its risk, with the exit test capped at $50K per position;
 - the track record: a 24-hour follow-up of every token the scout flagged;
-- the redesigned UI with citation chips, grounding score and ledger, in English and Turkish;
+- shareable report links (`?mint=`, `?wallet=`);
+- error messages that never show API keys or the private RPC address;
+- the redesigned UI with citation chips, grounding score and ledger, in English and Turkish, checked on phone, laptop (1366×768) and large-monitor sizes;
 - tests for every agent, the verifier and the scout (`test_agents.py`).
 
 The commit history shows each step.
