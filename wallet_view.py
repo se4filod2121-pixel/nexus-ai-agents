@@ -19,6 +19,13 @@ def _sell_all(holding):
     return quotes[0] if quotes else None
 
 
+def _received_for_position(holding, quote):
+    """USD for the whole position: a capped test is scaled to the position's value."""
+    if holding.get("exit_capped") and quote.get("size_usd"):
+        return quote["received_usd"] * holding["value_usd"] / quote["size_usd"]
+    return quote["received_usd"]
+
+
 def render(t, money_short, open_investigation):
     st.markdown(f"### 👛 {t('Wallet check')}")
     st.caption(t("Paste any Solana wallet address. NEXUS reads its token balances from the chain and runs every agent on each holding, including a live test of selling the whole position. Read-only: nothing to connect or sign, nothing stored."))
@@ -52,7 +59,7 @@ def render(t, money_short, open_investigation):
     for h in holdings:
         quote = _sell_all(h)
         if quote and not quote.get("error"):
-            exit_value += quote["received_usd"]
+            exit_value += _received_for_position(h, quote)
     lost = (1 - exit_value / checked_value) * 100 if checked_value else 0
     tiles = [
         (t("WALLET VALUE (COINGECKO)"), money_short(scan["total_usd"]), "#dbe6ff"),
@@ -85,7 +92,9 @@ def render(t, money_short, open_investigation):
         elif quote.get("error"):
             sell = f"⛔ {t('NO ROUTE')}"
         else:
-            sell = f"{money_short(quote['received_usd'])} ({-quote['loss_pct']:+.1f}%)"
+            sell = f"{money_short(_received_for_position(h, quote))} ({-quote['loss_pct']:+.1f}%)"
+            if h.get("exit_capped"):
+                sell += f" · {t('tested on')} {money_short(quote['size_usd'])}"
         rows.append({
             t("Token"): str(findings.get("symbol") or "?").upper()[:12],
             t("Value"): money_short(h["value_usd"]),
@@ -99,6 +108,8 @@ def render(t, money_short, open_investigation):
         column_config={t("Score"): st.column_config.ProgressColumn(t("Score"), min_value=0, max_value=100, format="%d")},
     )
     st.caption(t("Sell all now: what selling the whole position on Jupiter would return right now, and the change against its CoinGecko value."))
+    if any(h.get("exit_capped") for h in holdings):
+        st.caption(t("Positions above $50K are tested with a $50K sell and the result is applied to the whole position; selling all of a very large position at once would usually cost more."))
     selected = event.selection.rows[0] if event and event.selection and event.selection.rows else 0
     if holdings:
         token_detail(holdings[selected], t, open_investigation, key="wallet_open")

@@ -38,6 +38,9 @@ TR = {
     "REPORTED": "RAPORLANDI",
 
     "Share this report": "Bu raporu paylaş",
+    "tested on": "test:",
+    "Positions above $50K are tested with a $50K sell and the result is applied to the whole position; selling all of a very large position at once would usually cost more.":
+        "50 bin doları aşan pozisyonlar 50 bin dolarlık bir satışla test edilir ve sonuç pozisyonun tamamına uygulanır; çok büyük bir pozisyonu tek seferde satmak genellikle daha pahalıya gelir.",
     "Anyone with the link sees a fresh investigation of this token.": "Linki açan herkes bu tokenin güncel incelemesini görür.",
     # --- Track record
     "Track record": "İsabet kaydı",
