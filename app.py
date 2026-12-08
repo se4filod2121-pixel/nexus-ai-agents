@@ -28,6 +28,9 @@ st.markdown("""
 }
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 1.2rem; max-width: 1700px;}
+/* Filter pills wrap onto a second line on narrow screens instead of scrolling. */
+.st-key-radar_verdicts [data-testid="stButtonGroup"] > div,
+.st-key-radar_source [data-testid="stButtonGroup"] > div {flex-wrap: wrap; overflow-x: visible; row-gap: 6px;}
 h1, h2, h3 {color: #f1f5ff;}
 p, label, span {color: #c5d2ed;}
 .nexus-hero {

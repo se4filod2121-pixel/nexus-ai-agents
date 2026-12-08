@@ -168,11 +168,11 @@ def render(t, money_short, open_investigation):
     f1, f2 = st.columns([3, 2])
     verdicts = f1.pills(
         t("Risk"), list(VERDICT_STYLE), selection_mode="multi", default=list(VERDICT_STYLE),
-        format_func=lambda v: f"{VERDICT_STYLE[v][0]} {t(VERDICT_STYLE[v][2])}", key="radar_verdicts",
+        format_func=lambda v: f"{VERDICT_STYLE[v][0]} {t(SHORT[v])}", key="radar_verdicts",
     ) or list(VERDICT_STYLE)
     source = f2.pills(
         t("Source"), ["all", "new", "trending"], default="all",
-        format_func=lambda s: {"all": t("All pools"), "new": f"🆕 {t('New pools')}", "trending": f"🔥 {t('Trending pools')}"}[s],
+        format_func=lambda s: {"all": t("All"), "new": f"🆕 {t('New')}", "trending": f"🔥 {t('Trending')}"}[s],
         key="radar_source",
     ) or "all"
     view = rows[rows["verdict"].isin(verdicts)]
