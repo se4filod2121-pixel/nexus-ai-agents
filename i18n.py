@@ -62,6 +62,15 @@ TR = {
     "{checked} tokens checked again about 24 hours after the scout flagged them, {waiting} still waiting. Tracking since {since}. Few tokens so far: read it as a sign, not a statistic.":
         "{checked} token, tarayıcı işaretledikten yaklaşık 24 saat sonra yeniden kontrol edildi; {waiting} token sırada. Takip başlangıcı: {since}. Henüz az token var: bunu istatistik değil, bir işaret olarak okuyun.",
     "Every follow-up": "Tüm takipler",
+    "lost ≥50% or unsellable": "%50+ kayıp ya da satılamıyor",
+    "HIGH/CRITICAL": "YÜKSEK/KRİTİK",
+    "LOW/ELEVATED": "DÜŞÜK/ORTA",
+    "Within about 24 hours: collapsed (price or liquidity down 90% or more, delisted or no longer sellable), fell 50% or more, or still had no sell route.":
+        "Yaklaşık 24 saat içinde: çöktü (fiyat ya da likidite %90+ düştü, listeden çıktı ya da artık satılamıyor), %50+ düştü ya da hâlâ satış rotası yok.",
+    "{c} collapsed, {f} fell 50%+, {s} still unsellable, {h} held; median price change {m}":
+        "{c} çöktü, {f} %50+ düştü, {s} hâlâ satılamıyor, {h} ayakta; medyan fiyat değişimi {m}",
+    "STUCK": "SATILAMIYOR",
+    "still no sell route": "hâlâ satış rotası yok",
     "Flagged": "İşaret",
     "Outcome": "Sonuç",
     "Price change": "Fiyat değişimi",

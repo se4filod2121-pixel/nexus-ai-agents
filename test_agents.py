@@ -469,7 +469,8 @@ def test_track_classify():
     assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.05, "reserve_usd": 900}, True)[:2] == ("COLLAPSED", "price -95%")
     assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.9, "reserve_usd": 50}, True)[0] == "COLLAPSED"
     assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, False)[0] == "COLLAPSED"
-    assert track.classify(_snap("a", "HIGH", sellable=False), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, False)[0] == "HELD"
+    assert track.classify(_snap("a", "HIGH", sellable=False), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, False)[0] == "STUCK"
+    assert track.classify(_snap("a", "HIGH", sellable=False), {"ok": True, "price_usd": 0.9, "reserve_usd": 900}, True)[0] == "HELD"
     assert track.classify(_snap("a", "HIGH"), {"ok": True, "price_usd": 0.4, "reserve_usd": None}, True)[0] == "FELL"
 
 
