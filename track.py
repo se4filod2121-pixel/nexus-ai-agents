@@ -8,7 +8,8 @@ records what happened:
     COLLAPSED  price or liquidity down 90% or more, no longer listed, or no
                longer sellable although it was
     FELL       price down 50% or more
-    HELD       neither
+    STUCK      had no sell route when flagged and still has none
+    HELD       none of these
 
 Each token is checked once, at the first run 24 h or more after it was first
 flagged, so every outcome covers about the same horizon. summary() compares
@@ -109,6 +110,8 @@ def classify(row, state, sellable_now):
         return "COLLAPSED", "could be sold, now has no sell route", price_change, reserve_change
     if price_change is not None and price_change <= FALL:
         return "FELL", f"price {price_change:+.0f}%", price_change, reserve_change
+    if row.get("sellable") is False and sellable_now is False:
+        return "STUCK", "still no sell route", price_change, reserve_change
     return "HELD", "price down less than 50%" if price_change is not None else "no price change measured", price_change, reserve_change
 
 
@@ -159,11 +162,15 @@ def _group(rows):
     changes = [r["price_change_pct"] for r in rows if r.get("price_change_pct") is not None]
     collapsed = sum(r["outcome"] == "COLLAPSED" for r in rows)
     fell = sum(r["outcome"] == "FELL" for r in rows)
+    stuck = sum(r["outcome"] == "STUCK" for r in rows)
+    bad = collapsed + fell + stuck
     return {
         "tokens": len(rows),
         "collapsed": collapsed,
         "fell": fell,
-        "held": len(rows) - collapsed - fell,
+        "stuck": stuck,
+        "held": len(rows) - bad,
+        "bad_pct": round(bad / len(rows) * 100, 1) if rows else None,
         "collapsed_pct": round(collapsed / len(rows) * 100, 1) if rows else None,
         "collapsed_or_fell_pct": round((collapsed + fell) / len(rows) * 100, 1) if rows else None,
         "median_price_change_pct": round(median(changes), 1) if changes else None,
