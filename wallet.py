@@ -14,6 +14,10 @@ from pipeline import investigate
 
 ADDRESS = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
 DUST_USD = 1.0
+# Exit tests above this size say more about a single giant trade than about the
+# token (a $500M sell has no route even for a blue chip), so large positions are
+# tested at this size and the result is applied to the whole position.
+EXIT_CAP_USD = 50_000
 
 
 def is_address(text):
@@ -44,8 +48,9 @@ def scan_wallet(owner, max_tokens=12, workers=4):
     checked, skipped = worth[:max_tokens], worth[max_tokens:]
 
     def run(holding):
-        size = max(1, round(holding["value_usd"]))
-        return {**holding, **investigate(holding["mint"], with_rpc_holders=False, exit_sizes=(size,))}
+        size = max(1, min(round(holding["value_usd"]), EXIT_CAP_USD))
+        return {**holding, "exit_size_usd": size, "exit_capped": holding["value_usd"] > EXIT_CAP_USD,
+                **investigate(holding["mint"], with_rpc_holders=False, exit_sizes=(size,))}
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
         holdings = list(executor.map(run, checked))

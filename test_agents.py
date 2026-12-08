@@ -490,3 +490,15 @@ def test_track_follow_up_and_summary():
     s = track.summary(outcomes, snaps)
     assert s["flagged"]["collapsed_pct"] == 100.0 and s["others"]["collapsed_pct"] == 0.0
     assert s["waiting"] == 1 and s["tracked"] == 3
+
+
+def test_wallet_exit_test_is_capped_for_large_positions(monkeypatch):
+    import wallet
+    sizes = []
+    monkeypatch.setattr(wallet, "fetch_wallet_tokens", lambda o: {"ok": True, "tokens": {"BIG": 1_000_000, "SMALL": 10}})
+    monkeypatch.setattr(wallet, "fetch_token_prices", lambda mints: {"BIG": 1.0, "SMALL": 2.0})
+    monkeypatch.setattr(wallet, "investigate", lambda mint, **kw: sizes.append((mint, kw["exit_sizes"])) or {"ok": True})
+    result = wallet.scan_wallet("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", workers=1)
+    assert dict(sizes) == {"BIG": (wallet.EXIT_CAP_USD,), "SMALL": (20,)}
+    capped = {h["mint"]: h["exit_capped"] for h in result["holdings"]}
+    assert capped == {"BIG": True, "SMALL": False}
