@@ -178,6 +178,10 @@ open it with `?lang=tr`. With a Claude key the memo is written in the chosen
 language; otherwise the rule-based memo is translated for display. Numbers
 keep the ledger's format in both languages, so citations still match.
 
+Reports can be shared as links: `?mint=<token address>` opens that token's
+investigation and `?wallet=<address>` that wallet check (add `&lang=tr` for
+Turkish); the **Share this report** button shows the link.
+
 Try the example buttons (BONK, PYUSD on Token-2022, USDC) or
 **Newest Solana pool**, which investigates a token listed minutes ago.
 

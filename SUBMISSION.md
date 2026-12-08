@@ -36,8 +36,15 @@ source; a verifier drops any point that does not match the evidence.
   holdings, sizes the exit test to each position and shows what "sell
   everything now" would return, which holdings are high risk, and the spam
   airdrops not to touch.
-- **Scout**: runs on its own every day on GitHub Actions over new and
-  trending pools and commits a ranked brief (optionally to Telegram).
+- **Track record**: every scout run saves what NEXUS said about each token;
+  24 hours later the same tokens are checked again on CoinGecko and Jupiter
+  (collapsed, fell or held). The radar shows how the tokens it flagged HIGH or
+  CRITICAL fared against the rest, so its warnings can be checked.
+- **Scout**: runs on its own every 6 hours on GitHub Actions over new and
+  trending pools, follows up earlier calls and commits briefs and snapshots
+  (the `nexus-scout[bot]` commits in the repo), optionally to Telegram.
+- **Shareable reports**: `?mint=<token>` or `?wallet=<address>` opens a fresh
+  report in one click.
 - English and Turkish.
 
 ## How CoinGecko API is used
@@ -67,6 +74,7 @@ benchmark the exit test is measured against.
 - Acts, not just reads: it tests the exit on Jupiter instead of trusting a
   price, and the scout screens new pools daily without a human in the loop.
 - Explainable: the risk score lists each factor with its finding id.
+- Accountable: the track record checks its own calls 24 hours later, in public.
 - Honest about gaps: missing data becomes an "evidence gap", and NEXUS never
   says a token is "safe to buy"; finding no issue is not proof of safety.
 
@@ -92,8 +100,10 @@ benchmark the exit test is measured against.
    value, how much sits in high-risk tokens, what selling everything now
    would return, spam airdrops listed separately. "No wallet connection, no
    signature: it only reads the public address."
-6. **2:40–2:55, autonomy.** The daily scout brief in `docs/briefs/`, committed
-   by GitHub Actions; switch the page to Turkish in one click.
+6. **2:40–2:55, autonomy and track record.** Back on the radar: the "Track
+   record" card ("of the tokens NEXUS flagged HIGH or CRITICAL, X% collapsed
+   within 24 hours"). Then the repo's commit list: `nexus-scout[bot]` runs
+   every 6 hours with no one at the keyboard.
 7. **2:55–3:00, close.** "NEXUS: every number traceable, every exit tested.
    Data by CoinGecko, checked on Solana."
 
