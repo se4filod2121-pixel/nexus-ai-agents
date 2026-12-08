@@ -27,25 +27,27 @@ st.markdown("""
     color: #e8efff;
 }
 header[data-testid="stHeader"] {background: transparent;}
-.block-container {padding-top: 2rem; max-width: 1500px;}
+.block-container {padding-top: 1.2rem; max-width: 1700px;}
 h1, h2, h3 {color: #f1f5ff;}
 p, label, span {color: #c5d2ed;}
 .nexus-hero {
-    padding: 24px;
+    padding: 14px 22px;
+    display: flex; align-items: center; gap: 26px; flex-wrap: wrap;
     border: 1px solid #244b82;
     border-radius: 20px;
     background: linear-gradient(120deg,#111b35,#10152b 60%,#102b49);
-    margin-bottom: 18px;
+    margin-bottom: 14px;
 }
+.nexus-hero-text {flex: 1; min-width: 260px;}
 .nexus-logo {
-    font-size: 42px;
+    font-size: 38px;
     font-weight: 900;
     letter-spacing: 5px;
     background: linear-gradient(90deg,#8b5cf6,#22d3ee);
     -webkit-background-clip: text;
     color: transparent;
 }
-.nexus-sub {color:#a9bddf;font-size:16px;}
+.nexus-sub {color:#a9bddf;font-size:15px;}
 .panel {
     background: linear-gradient(145deg,#111b30,#0c1426);
     border: 1px solid #263b60;
@@ -219,14 +221,14 @@ def cached_memo(mint, language):
 st.markdown(f"""
 <div class="nexus-hero">
   <div class="nexus-logo">NEXUS</div>
-  <div style="font-size:21px;font-weight:700;">
-    {t("A grounded due-diligence agent for Solana tokens")}
-  </div>
-  <div class="nexus-sub">
-    {t("Eight agents collect, cross-check and challenge CoinGecko, Solana and Jupiter data, test whether the token can be sold, then write a memo in which every number is traced to its source.")}
-  </div>
-  <div style="margin-top:15px;color:#55e6d0;">
-    ● {t("SYSTEM READY")} &nbsp;&nbsp; | &nbsp;&nbsp; {t("SOLANA MAINNET")}
+  <div class="nexus-hero-text">
+    <div style="font-size:19px;font-weight:700;">
+      {t("A grounded due-diligence agent for Solana tokens")}
+      <span style="font-size:12px;font-weight:600;color:#55e6d0;margin-left:10px;white-space:nowrap;">● {t("SYSTEM READY")} · {t("SOLANA MAINNET")}</span>
+    </div>
+    <div class="nexus-sub">
+      {t("Eight agents collect, cross-check and challenge CoinGecko, Solana and Jupiter data, test whether the token can be sold, then write a memo in which every number is traced to its source.")}
+    </div>
   </div>
 </div>
 """, unsafe_allow_html=True)
@@ -262,9 +264,15 @@ if view in ("radar", "wallet"):
     )
     st.stop()
 
-st.markdown(f"### 🔎 {t('Token Investigation')}")
 if "mint_input" not in st.session_state:
     st.session_state["mint_input"] = ""
+has_report = "nexus" in st.session_state or st.session_state.get("run_now")
+if has_report:
+    input_box = st.expander(f"🔎 {t('Investigate another token')}")
+else:
+    st.markdown(f"### 🔎 {t('Token Investigation')}")
+    input_box = st.container()
+input_box.__enter__()
 
 example_cols = st.columns(len(EXAMPLES) + 1)
 for col, (label, address) in zip(example_cols, EXAMPLES.items()):
@@ -286,6 +294,7 @@ with st.form("investigation_form"):
         placeholder=t("Paste a token mint address, or pick an example above"),
     )
     submitted = st.form_submit_button(t("🚀 START INVESTIGATION"), width="stretch")
+input_box.__exit__(None, None, None)
 
 if submitted or st.session_state.pop("run_now", False):
     if not mint.strip():
@@ -347,7 +356,7 @@ skeptic = reports.get("skeptic", {})
 auditor = reports.get("auditor", {})
 mint_info = security.get("mint_info", {})
 
-st.markdown("---")
+st.markdown("")
 name = findings.get("name") or t("Unknown token")
 symbol = str(findings.get("symbol") or "—").upper()
 st.markdown(f"## {escape(str(name))} ({escape(symbol)})")
