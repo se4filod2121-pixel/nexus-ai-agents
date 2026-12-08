@@ -39,6 +39,9 @@ TR = {
 
     "Share this report": "Bu raporu paylaş",
     "tested on": "test:",
+    "Latest scout run": "Tarayıcının son çalışması",
+    "tokens": "token",
+    "Loading the live scan; this is what the scout found on its last run.": "Canlı tarama yükleniyor; bu, tarayıcının son çalışmasında bulduğu sonuç.",
     "Positions above $50K are tested with a $50K sell and the result is applied to the whole position; selling all of a very large position at once would usually cost more.":
         "50 bin doları aşan pozisyonlar 50 bin dolarlık bir satışla test edilir ve sonuç pozisyonun tamamına uygulanır; çok büyük bir pozisyonu tek seferde satmak genellikle daha pahalıya gelir.",
     "Anyone with the link sees a fresh investigation of this token.": "Linki açan herkes bu tokenin güncel incelemesini görür.",

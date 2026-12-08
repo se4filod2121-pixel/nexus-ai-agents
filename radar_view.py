@@ -81,6 +81,36 @@ def _age(days, t):
     return f"{days:.0f}d"
 
 
+BAND_ICON = {"CRITICAL": "🔴", "HIGH": "🔴", "ELEVATED": "🟠", "LOW": "🟢"}
+
+
+def _preview_last_run(slot, t):
+    """The latest scout snapshot from docs/track/, as a compact table."""
+    import json
+    from datetime import datetime
+    from track import SNAPSHOT_DIR
+    files = sorted(SNAPSHOT_DIR.glob("*.json"))
+    if not files:
+        return
+    latest = files[-1].name[:15]  # one run = the new and trending files of the same minute
+    rows = [row for path in files if path.name.startswith(latest)
+            for row in json.loads(path.read_text(encoding="utf-8"))]
+    if not rows:
+        return
+    rows.sort(key=lambda r: -(r.get("score") or 0))
+    when = datetime.fromisoformat(rows[0]["scanned_at"]).strftime("%d %b %H:%M UTC")
+    with slot.container(border=True):
+        st.markdown(f"**{t('Latest scout run')}** · {when} · {len(rows)} {t('tokens')}")
+        st.caption(t("Loading the live scan; this is what the scout found on its last run."))
+        st.dataframe(pd.DataFrame({
+            t("Token"): [str(r.get("symbol") or "?").upper()[:12] for r in rows],
+            t("Score"): [int(r.get("score") or 0) for r in rows],
+            t("Risk"): [f"{BAND_ICON.get(r.get('band'), '⚪')} {t(r.get('band') or 'NO DATA')}" for r in rows],
+            t("Sell $1k"): [f"⛔ {t('NO ROUTE')}" if r.get("sellable") is False
+                            else ("—" if r.get("exit_loss_pct") is None else f"-{r['exit_loss_pct']:.1f}%") for r in rows],
+        }), hide_index=True, width="stretch", height=min(38 * (len(rows) + 1) + 4, 420))
+
+
 def render(t, money_short, open_investigation):
     """Draw the radar. open_investigation(mint) is a button callback that
     switches to the full investigation of that token."""
@@ -90,8 +120,13 @@ def render(t, money_short, open_investigation):
     if top[1].button(f"🔄 {t('Refresh scan')}", width="stretch"):
         scan.clear()
 
+    # While the live scan runs (10-20 s on a cold start), show the scout's
+    # latest saved run so the page is never empty.
+    preview = st.empty()
+    _preview_last_run(preview, t)
     with st.spinner(t("The scout is screening new and trending pools...")):
         results = [r for r in scan(8) if r.get("ok")]
+    preview.empty()
     if not results:
         st.warning(t("Could not load new pools from CoinGecko."))
         return
