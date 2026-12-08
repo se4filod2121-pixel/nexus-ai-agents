@@ -190,17 +190,18 @@ def render(t, money_short, open_investigation):
             t("Token"): view["symbol"],
             t("Score"): view["score"].fillna(0).astype(int),
             t("Risk"): [f"{VERDICT_STYLE[v][0]} {t(SHORT[v])}" for v in view["verdict"]],
+            t("Sell $1k"): [exit_text(row) for _, row in view.iterrows()],
             t("Liquidity"): [money_short(v) if v else "—" for v in view["reserve"]],
             t("24h vol"): [money_short(v) if v else "—" for v in view["volume"]],
             t("Age"): [_age(v, t) for v in view["age_days"]],
             "7d": [f"{v:+.0f}%" if v is not None and not math.isnan(v) else "—" for v in view["change_7d"]],
-            t("Sell $1k"): [exit_text(row) for _, row in view.iterrows()],
         })
         event = st.dataframe(
             table, hide_index=True, width="stretch", height=min(38 * (len(table) + 1) + 4, 460),
             on_select="rerun", selection_mode="single-row", key="radar_table",
             column_config={t("Score"): st.column_config.ProgressColumn(
-                t("Score"), min_value=0, max_value=100, format="%d", help=t("Risk score: sum of the Skeptic's findings, 0 to 100."))},
+                t("Score"), min_value=0, max_value=100, format="%d", width="small",
+                help=t("Risk score: sum of the Skeptic's findings, 0 to 100."))},
         )
         st.caption(t("Tap a row to see its memo. Sell $1k: value lost selling $1,000 on Jupiter right now."))
     selected_rows = event.selection.rows if event and event.selection else []
