@@ -41,14 +41,14 @@ CSS = """
 .risk-card {border:1px solid; border-radius:14px; padding:14px 16px; background:#0d1830; margin:6px 0 12px 0;}
 .risk-top {display:flex; align-items:center; justify-content:space-between;}
 .risk-score {font-size:40px; font-weight:800; line-height:1;}
-.risk-score span {font-size:15px; color:#8a97ad; font-weight:600; margin-left:3px;}
+.risk-score span {font-size:15px; color:#aebdd9; font-weight:600; margin-left:3px;}
 .risk-band {color:#08111f; font-weight:800; font-size:12px; letter-spacing:.8px; padding:4px 10px; border-radius:8px;}
-.risk-label {font-size:11px; letter-spacing:.6px; color:#9fb0cc; margin:6px 0 10px 0;}
+.risk-label {font-size:12.5px; letter-spacing:.5px; color:#b4c4e0; margin:6px 0 10px 0;}
 .rf {margin:7px 0;}
 .rf-head {display:flex; justify-content:space-between; font-size:13px; color:#dbe6ff;}
 .rf-bar {height:6px; border-radius:4px; background:#1a2742; margin-top:4px; overflow:hidden;}
 .rf-bar div {height:100%; border-radius:4px;}
-.rf-none {font-size:12px; color:#8a97ad; margin-top:6px;}
+.rf-none {font-size:13px; color:#aebdd9; margin-top:6px;}
 .exit-row {display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #1a2742; font-size:14px;}
 .exit-row:last-child {border-bottom:none;}
 .exit-pill {font-weight:700; font-size:12px; padding:2px 8px; border-radius:7px; color:#08111f;}
