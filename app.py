@@ -28,6 +28,8 @@ st.markdown("""
 }
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 1.2rem; max-width: 1700px;}
+/* Captions: brighter than Streamlit's default 60% text, for small screens and video. */
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: #aebdd9 !important; opacity: 1;}
 /* Filter pills wrap onto a second line on narrow screens instead of scrolling. */
 .st-key-radar_verdicts [data-testid="stButtonGroup"] > div,
 .st-key-radar_source [data-testid="stButtonGroup"] > div {flex-wrap: wrap; overflow-x: visible; row-gap: 6px;}
@@ -68,7 +70,7 @@ p, label, span {color: #c5d2ed;}
     min-height: 115px;
 }
 .agent-name {font-weight:700;color:#e8efff;font-size:15px;}
-.agent-desc {font-size:12px;color:#9db2d4;margin-top:7px;}
+.agent-desc {font-size:13px;color:#b4c4e0;margin-top:7px;}
 .tag {
     display:inline-block;
     color:#5eead4;
@@ -79,7 +81,7 @@ p, label, span {color: #c5d2ed;}
     font-size:11px;
     margin-top:8px;
 }
-.small-muted {color:#91a5c8;font-size:12px;}
+.small-muted {color:#aebdd9;font-size:13px;}
 div[data-testid="stMetric"] {
     background:#101b30;
     border:1px solid #263b60;
@@ -125,7 +127,7 @@ hr {border-color:#263b60;}
     padding:10px 14px; background:#0d1830;
 }
 .stat-value {font-size:26px; font-weight:800; line-height:1.1;}
-.stat-label {font-size:11px; letter-spacing:.6px; color:#9fb0cc; margin-top:3px;}
+.stat-label {font-size:12.5px; letter-spacing:.5px; color:#b4c4e0; margin-top:4px;}
 .cite {
     display:inline-block; font-size:11px; padding:1px 6px; margin-left:4px;
     border-radius:8px; border:1px solid #2d5a8c; color:#8fc3ff; background:#0d2036;
