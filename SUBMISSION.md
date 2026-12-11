@@ -75,7 +75,7 @@ in data? NEXUS is built around exactly that, and it can prove it.
 - **It checks its own calls, in public.** Every 6 hours the scout bot commits
   what NEXUS said about each new token; 24 hours later it checks them again.
   Of the tokens flagged HIGH or CRITICAL, 75% lost half their value or could
-  not be sold; of the rest, 37% (103 tokens so far; live numbers at the top of
+  not be sold; of the rest, 31% (118 tokens by 11 Dec; live numbers at the top of
   the README, raw data in `docs/track/`, every call timestamped in the bot's
   commit history before its follow-up).
 - **It acts instead of trusting a price.** The Exit agent asks Jupiter to sell
