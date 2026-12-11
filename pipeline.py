@@ -16,7 +16,7 @@ from nexus_engine import (
 )
 
 
-def investigate(mint, with_memo=True, with_rpc_holders=True, exit_sizes=(100, 1_000, 10_000)):
+def investigate(mint, with_memo=True, with_rpc_holders=True, exit_sizes=(100, 1_000, 10_000), viewer=None):
     """Return {"ok": True, "reports": ..., "memo": ...} or {"ok": False, "error": ...}."""
     mint = mint.strip()
     result = fetch_token_data(mint)
@@ -37,6 +37,7 @@ def investigate(mint, with_memo=True, with_rpc_holders=True, exit_sizes=(100, 1_
         "token_info": fetch_token_info(mint),
         "top_holders": fetch_top_holders(mint),
         "largest_accounts": fetch_largest_accounts(mint) if with_rpc_holders else None,
+        "viewer": viewer,
     }
     reports = ManagerAgent().investigate(data)
     memo = write_memo(reports) if with_memo else None
