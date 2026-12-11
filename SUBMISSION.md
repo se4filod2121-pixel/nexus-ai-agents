@@ -132,4 +132,4 @@ in data? NEXUS is built around exactly that, and it can prove it.
 - [x] App deployed, keys only in Streamlit secrets, live link above
 - [x] Demo video uploaded (YouTube, Loom or X), viewable by link
 - [x] Optional: build-in-public post on X tagging @coingecko_api and @superteam
-- [ ] Submitted on Superteam Earn, AI Agents track only
+- [x] Submitted on Superteam Earn, AI Agents track only (11 Dec)
