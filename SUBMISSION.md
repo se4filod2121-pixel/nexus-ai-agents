@@ -69,43 +69,62 @@ benchmark the exit test is measured against.
 
 ## Why it fits the track
 
-- Grounded: no number reaches the reader without an evidence id, and the
-  verifier enforces it (grounding score on every memo).
-- Acts, not just reads: it tests the exit on Jupiter instead of trusting a
-  price, and the scout screens new pools daily without a human in the loop.
-- Explainable: the risk score lists each factor with its finding id.
-- Accountable: the track record checks its own calls 24 hours later, in public.
-- Honest about gaps: missing data becomes an "evidence gap", and NEXUS never
-  says a token is "safe to buy"; finding no issue is not proof of safety.
+The track asks: does it act reliably on its own, and are its answers grounded
+in data? NEXUS is built around exactly that, and it can prove it.
 
-## Demo video script (about 3 minutes)
+- **It checks its own calls, in public.** Every 6 hours the scout bot commits
+  what NEXUS said about each new token; 24 hours later it checks them again.
+  Of the tokens flagged HIGH or CRITICAL, 75% lost half their value or could
+  not be sold; of the rest, 37% (103 tokens so far; live numbers at the top of
+  the README, raw data in `docs/track/`, every call timestamped in the bot's
+  commit history before its follow-up).
+- **It acts instead of trusting a price.** The Exit agent asks Jupiter to sell
+  $100, $1,000 and $10,000 of the token. Most new pools have no sell route at
+  all; NEXUS shows it before you buy.
+- **Every answer is grounded.** Each figure gets an evidence id with the
+  CoinGecko or Solana endpoint it came from. The memo is written by a
+  deterministic writer (no LLM, nothing invented, same input, same memo), and a
+  verifier still removes any point whose number does not match its citation.
+- **Runs on its own.** The scout runs on GitHub Actions with no one at the
+  keyboard (the `nexus-scout[bot]` commits).
+- **Explainable and honest about gaps.** The risk score lists each factor with
+  its finding id; missing data becomes an "evidence gap"; NEXUS never says a
+  token is "safe to buy".
 
-1. **0:00–0:20, problem.** "Thousands of Solana tokens launch every day. Most
-   people lose money not on price, but because they cannot get out. NEXUS asks:
-   is it real, can I get out, and what is in my wallet?"
-2. **0:20–0:55, Radar.** The app opens on the radar: new and trending pools,
-   already investigated and ranked. Point at the "Sell $1k" column: one token
-   returns $640 of $1,000, another has no sell route at all. Filter
-   "Critical". Click a row: the cited memo opens beside the queue.
-3. **0:55–1:40, can you get out?** Open the full investigation of a critical
-   token. Show the risk card (score, factors with F# ids), then the
-   "Can you get out?" table: $100 / $1k / $10k, USD received, loss, route.
-   Then click BONK for contrast: LOW risk, under 1% lost on $10k, and the
-   cross-check "Jupiter agrees with the CoinGecko price".
-4. **1:40–2:10, grounding.** Point at a citation chip (E7) and the same id in
-   the evidence ledger with its CoinGecko endpoint. "Grounding check: 4 of 4
-   points verified": a point whose number does not match its citation is
-   removed. Click PYUSD: issuer controls explained, not flagged as a rug.
-5. **2:10–2:40, wallet check.** Switch to "Wallet", paste a public wallet. Wallet
-   value, how much sits in high-risk tokens, what selling everything now
-   would return, spam airdrops listed separately. "No wallet connection, no
-   signature: it only reads the public address."
-6. **2:40–2:55, autonomy and track record.** Back on the radar: the "Track
-   record" card ("of the tokens NEXUS flagged HIGH or CRITICAL, X% collapsed
-   within 24 hours"). Then the repo's commit list: `nexus-scout[bot]` runs
-   every 6 hours with no one at the keyboard.
-7. **2:55–3:00, close.** "NEXUS: every number traceable, every exit tested.
-   Data by CoinGecko, checked on Solana."
+## How it meets the judging criteria
+
+| Criterion | NEXUS |
+|---|---|
+| Useful for a specific user | A Solana trader about to buy a new token, or checking a wallet: "can I get out, and at what loss?" |
+| CoinGecko data drives the product | 9 onchain endpoints (token, pools, pool, info, top holders, OHLCV, new pools, trending pools, batch prices); every figure cites one |
+| Works end to end | Live app, `pip install -r requirements.txt && streamlit run app.py`, 37 tests, a bot that has run unattended since 7 Dec |
+| Meaningful Solana integration | Mint/freeze authority, Token-2022 extensions, supply and largest accounts from Solana RPC, cross-checked with CoinGecko; real sell routes from Jupiter |
+| Clear design and demo | Radar, investigation and wallet views in English and Turkish; 2-minute demo |
+
+## Demo video script (about 2 minutes)
+
+1. **Hook, track record.** The radar's track-record card: of the tokens NEXUS
+   flagged HIGH or CRITICAL, 75% lost half their value or could not be sold
+   within a day; of the rest, 37%. Checked by a bot, in public.
+2. **Problem.** Many buyers lose money not on price but because they cannot
+   get out. NEXUS checks a token before you buy it, with CoinGecko data
+   checked against Solana.
+3. **Radar.** New and trending pools from CoinGecko, investigated in parallel
+   and ranked by risk. The "Sell $1k" column is a live Jupiter quote: most new
+   tokens have no sell route.
+4. **Memo.** Click a row: risk score 0–100, every point tied to evidence.
+5. **A new token.** Critical: no route to sell even $100, one wallet holds the
+   supply; the score is the sum of its factors.
+6. **BONK for contrast.** No risk signals, under 1% lost selling $10,000.
+7. **Grounding.** Evidence ids point to the exact CoinGecko or Solana
+   endpoint; a deterministic writer (no LLM) builds the memo and a verifier
+   removes any point that does not match its source.
+8. **Wallet.** A public exchange wallet: every position sell-tested, what
+   selling everything returns, spam airdrops set aside. Read-only.
+9. **Autonomy.** The scout runs every 6 hours on GitHub Actions and commits
+   its calls before checking them a day later.
+10. **Close.** "Every number traceable. Every exit tested. Data by CoinGecko,
+    checked on Solana."
 
 ## Before submitting
 

@@ -159,7 +159,10 @@ def follow_up(now=None, snapshots=None, outcomes=None, state_fn=fetch_token_stat
 
 
 def _group(rows):
-    changes = [r["price_change_pct"] for r in rows if r.get("price_change_pct") is not None]
+    # Tokens with no sell route keep a paper price that cannot be realised,
+    # so the median price change counts only tokens that can be sold.
+    changes = [r["price_change_pct"] for r in rows
+               if r.get("price_change_pct") is not None and r["outcome"] != "STUCK"]
     collapsed = sum(r["outcome"] == "COLLAPSED" for r in rows)
     fell = sum(r["outcome"] == "FELL" for r in rows)
     stuck = sum(r["outcome"] == "STUCK" for r in rows)
@@ -194,6 +197,48 @@ def summary(outcomes=None, snapshots=None):
     }
 
 
+README_START, README_END = "<!-- TRACK-RECORD:START -->", "<!-- TRACK-RECORD:END -->"
+
+
+def readme_block(s, now=None):
+    """Markdown for the README: the live track record, rewritten by the scout bot."""
+    now = now or datetime.now(timezone.utc)
+    def row(name, g):
+        median = g["median_price_change_pct"]
+        return (f"| {name} | {g['tokens']} | **{g['bad_pct']:.0f}%** | {g['collapsed']} / {g['fell']} / {g['stuck']} / {g['held']} | "
+                + ("—" if median is None else f"{median:+.0f}%") + " |")
+    return "\n".join([
+        README_START,
+        "### Track record (updated by the scout bot every 6 hours)",
+        "",
+        "Every scout run saves what NEXUS said about each token; about 24 hours later the bot checks the same",
+        "tokens again on CoinGecko and Jupiter. Did the tokens it flagged really go bad?",
+        "",
+        "| NEXUS said | Tokens | Lost ≥50% or unsellable | Collapsed / fell / unsellable / held | Median price change (sellable) |",
+        "|---|---|---|---|---|",
+        row("HIGH or CRITICAL", s["flagged"]),
+        row("LOW or ELEVATED", s["others"]),
+        "",
+        f"{s['checked']} tokens followed up, {s['waiting']} waiting; tracking since {(s['first_scan'] or '')[:10]}, "
+        f"last update {now:%Y-%m-%d %H:%M} UTC. Raw data: [docs/track](docs/track); every call is in the "
+        "[bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) "
+        "before its follow-up. A small sample: read it as a sign, not a statistic.",
+        README_END,
+    ])
+
+
+def update_readme(path="README.md", s=None):
+    s = s or summary()
+    if not s["flagged"]["tokens"] or not s["others"]["tokens"]:
+        return False
+    text = Path(path).read_text(encoding="utf-8")
+    start, end = text.find(README_START), text.find(README_END)
+    if start < 0 or end < 0:
+        return False
+    Path(path).write_text(text[:start] + readme_block(s) + text[end + len(README_END):], encoding="utf-8")
+    return True
+
+
 def main():
     try:
         from dotenv import load_dotenv
@@ -201,12 +246,15 @@ def main():
     except ImportError:
         pass
     parser = argparse.ArgumentParser(description="NEXUS track record")
-    parser.add_argument("command", choices=["followup", "summary"])
+    parser.add_argument("command", choices=["followup", "summary", "readme"])
     args = parser.parse_args()
     if args.command == "followup":
         added, _ = follow_up()
         print(f"{len(added)} token(s) followed up: "
               + ", ".join(f"{o['symbol']} {o['outcome']}" for o in added))
+    if args.command == "readme":
+        print("README updated" if update_readme() else "README not updated")
+        return
     print(json.dumps(summary(), indent=1))
 
 

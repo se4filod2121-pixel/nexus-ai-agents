@@ -34,7 +34,7 @@ def render(t):
         cols[3].metric(t("lost ≥50% or unsellable"), _pct(others["bad_pct"]), help=bad_help)
         def breakdown(group):
             median = group["median_price_change_pct"]
-            return t("{c} collapsed, {f} fell 50%+, {s} still unsellable, {h} held; median price change {m}").format(
+            return t("{c} collapsed, {f} fell 50%+, {s} still unsellable, {h} held; median price change of sellable tokens {m}").format(
                 c=group["collapsed"], f=group["fell"], s=group["stuck"], h=group["held"],
                 m="—" if median is None else f"{median:+.0f}%")
         st.caption(f"🔴 {t('HIGH/CRITICAL')}: {breakdown(flagged)}  \n🟢 {t('LOW/ELEVATED')}: {breakdown(others)}")
@@ -52,3 +52,5 @@ def render(t):
                 "Mint": [o["mint"] for o in rows],
             }), hide_index=True, width="stretch")
             st.caption(t("Prices and liquidity from CoinGecko, sell route from Jupiter, at scan time and again at follow-up. Raw data: docs/track/ in the repository."))
+        st.caption(t("Every call is committed to the public repository by the scout bot, with a timestamp, before its follow-up:") +
+                   " [" + t("snapshot history") + "](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots)")

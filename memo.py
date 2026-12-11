@@ -231,7 +231,7 @@ def write_memo_with_rules(reports, context):
     }[verdict]
     return {
         "verdict": verdict, "headline": headline, "points": points[:6],
-        "author": "Rule-based writer", "language": "en",
+        "author": "Deterministic writer (no LLM)", "language": "en",
     }
 
 

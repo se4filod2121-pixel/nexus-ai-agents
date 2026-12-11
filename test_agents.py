@@ -272,7 +272,7 @@ def test_rule_based_memo_is_fully_grounded(monkeypatch):
         "token_info": {"holders": {"count": 900, "distribution_percentage": {"top_10": "61.2"}}},
     })
     memo = write_memo(reports)
-    assert memo["author"] == "Rule-based writer"
+    assert memo["author"] == "Deterministic writer (no LLM)"
     assert memo["verdict"] == "HIGH_RISK"
     assert memo["rejected_points"] == [], memo["rejected_points"]
     assert memo["grounding_score"] == 100.0
@@ -517,3 +517,24 @@ def test_wallet_exit_test_is_capped_for_large_positions(monkeypatch):
     assert dict(sizes) == {"BIG": (wallet.EXIT_CAP_USD,), "SMALL": (20,)}
     capped = {h["mint"]: h["exit_capped"] for h in result["holdings"]}
     assert capped == {"BIG": True, "SMALL": False}
+
+
+def test_readme_track_record_block_is_replaced_between_markers(tmp_path):
+    import track
+    group = {"tokens": 4, "bad_pct": 75.0, "collapsed": 1, "fell": 1, "stuck": 1, "held": 1,
+             "median_price_change_pct": -60.0}
+    s = {"flagged": group, "others": {**group, "bad_pct": 25.0}, "checked": 8, "waiting": 2,
+         "first_scan": "2026-12-07T21:24:30+00:00"}
+    readme = tmp_path / "README.md"
+    readme.write_text(f"intro\n{track.README_START}\nold\n{track.README_END}\nrest\n", encoding="utf-8")
+    assert track.update_readme(readme, s)
+    text = readme.read_text(encoding="utf-8")
+    assert "old" not in text and text.startswith("intro\n") and text.endswith("rest\n")
+    assert "| HIGH or CRITICAL | 4 | **75%** | 1 / 1 / 1 / 1 | -60% |" in text
+
+
+def test_track_median_price_change_skips_unsellable_tokens():
+    import track
+    rows = [{"outcome": "STUCK", "price_change_pct": 0.0}, {"outcome": "STUCK", "price_change_pct": 0.0},
+            {"outcome": "FELL", "price_change_pct": -70.0}]
+    assert track._group(rows)["median_price_change_pct"] == -70.0
