@@ -1,7 +1,6 @@
 # Submission kit: Long Tail, AI Agents track
 
-Answers for the Superteam Earn form and the demo video. Fill in the video link
-marked TODO before submitting (deadline 15 Dec, 23:59 UTC).
+Answers for the Superteam Earn form and the demo video (deadline 15 Dec, 23:59 UTC).
 
 ## Links
 
@@ -28,9 +27,10 @@ source; a verifier drops any point that does not match the evidence.
   $10,000. The Skeptic cross-checks CoinGecko against the chain and against
   Jupiter and raises warnings: no sell route, exit trap, live mint authority,
   risky Token-2022 extensions, thin liquidity, a pool minutes old, a 7-day
-  pump. The risk score weighs them; the Memo agent (Claude with structured
-  output, or rules) writes a cited verdict, and the grounding verifier removes
-  points whose numbers do not match their citations.
+  pump. The risk score weighs them; the Memo agent writes a cited verdict
+  (a deterministic writer, no LLM; Claude with structured output only if a
+  key is set), and the grounding verifier removes points whose numbers do not
+  match their citations.
 - **Wallet check**: paste any wallet address (read-only, nothing to sign).
   NEXUS prices every token with one CoinGecko call, investigates the largest
   holdings, sizes the exit test to each position and shows what "sell
