@@ -187,6 +187,20 @@ def test_holder_agent_flags_concentration_and_records_evidence():
     assert item["value"] == 72.5 and item["unit"] == "pct" and "info" in item["source"]
 
 
+def test_wallet_check_leaves_the_checked_wallet_out_of_concentration():
+    report = HolderAgent().run({
+        "ledger": EvidenceLedger(),
+        "viewer": "EXCHANGE",
+        "token_info": {"holders": {"count": 9000, "distribution_percentage": {"top_10": "62.0"}}},
+        "top_holders": [{"address": "EXCHANGE", "percentage": "48.6"}, {"address": "B", "percentage": "6.0"}],
+    })
+    assert report["own_pct"] == 48.6
+    assert report["largest_holder_pct"] == 6.0
+    assert round(report["top10_pct"], 1) == 13.4
+    assert report["flags"] == [], report["flags"]
+    assert "This wallet itself holds 48.6%" in report["note"]
+
+
 def test_skeptic_catches_authority_mismatch_between_coingecko_and_chain():
     mint_info = {"ok": True, "mint_authority": None, "freeze_authority": "F", "decimals": 6,
                  "supply_raw": 1_000_000_000}

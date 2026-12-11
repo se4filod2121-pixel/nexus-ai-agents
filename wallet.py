@@ -50,7 +50,7 @@ def scan_wallet(owner, max_tokens=12, workers=4):
     def run(holding):
         size = max(1, min(round(holding["value_usd"]), EXIT_CAP_USD))
         return {**holding, "exit_size_usd": size, "exit_capped": holding["value_usd"] > EXIT_CAP_USD,
-                **investigate(holding["mint"], with_rpc_holders=False, exit_sizes=(size,))}
+                **investigate(holding["mint"], with_rpc_holders=False, exit_sizes=(size,), viewer=owner)}
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
         holdings = list(executor.map(run, checked))

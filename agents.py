@@ -231,6 +231,7 @@ ISSUER_STABLECOINS = {
     "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": ("USDC", "Circle"),
     "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB": ("USDT", "Tether"),
     "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": ("PYUSD", "Paxos"),
+    "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB": ("USD1", "World Liberty Financial"),
 }
 
 
@@ -341,7 +342,16 @@ class HolderAgent:
         top10 = to_float(distribution.get("top_10"))
         if top10 is None and holders:
             top10 = sum(to_float(h.get("percentage")) or 0 for h in holders[:10])
-        largest = max((to_float(h.get("percentage")) or 0 for h in holders), default=None)
+        # In a wallet check, the wallet being checked is often a top holder
+        # itself (an exchange, a fund). Its own share is not a risk to it, so
+        # it is left out of the concentration checks.
+        viewer = data.get("viewer")
+        own_pct = next((to_float(h.get("percentage")) or 0 for h in holders[:10]
+                        if viewer and h.get("address") == viewer), None)
+        others = [h for h in holders if not (viewer and h.get("address") == viewer)]
+        if own_pct is not None and top10 is not None:
+            top10 = max(0.0, top10 - own_pct)
+        largest = max((to_float(h.get("percentage")) or 0 for h in others), default=None)
         count = holder_info.get("count")
         dev_share = to_float(info.get("developer_holding_percentage"))
 
@@ -376,7 +386,10 @@ class HolderAgent:
             "rpc_error": None if chain.get("ok") else chain.get("error"),
             "flags": flags,
             "evidence": evidence,
-            "note": "Large holders include exchanges, pools and treasuries; concentration is a reason to look closer, not proof of risk.",
+            "own_pct": own_pct,
+            "note": "Large holders include exchanges, pools and treasuries; concentration is a reason to look closer, not proof of risk."
+            + (f" This wallet itself holds {own_pct:.1f}% of supply; it is left out of the concentration checks."
+               if own_pct is not None else ""),
         }
 
 
