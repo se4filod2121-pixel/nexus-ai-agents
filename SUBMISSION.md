@@ -6,7 +6,7 @@ Answers for the Superteam Earn form and the demo video (deadline 15 Dec, 23:59 U
 
 - Live app: https://nexus-solana.streamlit.app (Turkish: https://nexus-solana.streamlit.app/?lang=tr)
 - Repo: https://github.com/se4filod2121-pixel/nexus-ai-agents
-- Demo video (≤ 3 min, public link): https://github.com/se4filod2121-pixel/nexus-ai-agents/blob/main/docs/demo/nexus-demo.mp4 (YouTube link to replace it when uploaded)
+- Demo video (≤ 3 min, public link): https://x.com/i/status/2131461476405682481 (also in the repo: https://github.com/se4filod2121-pixel/nexus-ai-agents/blob/main/docs/demo/nexus-demo.mp4)
 
 ## One-line pitch
 
@@ -130,6 +130,6 @@ in data? NEXUS is built around exactly that, and it can prove it.
 
 - [ ] Analyst key claimed (form closes 12 Dec, 23:59 UTC) and set as `COINGECKO_API_KEY`
 - [x] App deployed, keys only in Streamlit secrets, live link above
-- [ ] Demo video uploaded (YouTube, Loom or X), viewable by link
-- [ ] Optional: build-in-public post on X tagging @coingecko_api and @superteam
+- [x] Demo video uploaded (YouTube, Loom or X), viewable by link
+- [x] Optional: build-in-public post on X tagging @coingecko_api and @superteam
 - [ ] Submitted on Superteam Earn, AI Agents track only
