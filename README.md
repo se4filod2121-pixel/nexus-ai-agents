@@ -17,7 +17,8 @@ trending) Solana pools and writes a ranked daily brief, optionally to Telegram.
 
 Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
-**Live app: [nexus-solana.streamlit.app](https://nexus-solana.streamlit.app)** ([Türkçe](https://nexus-solana.streamlit.app/?lang=tr))
+**Live app: [nexus-solana.streamlit.app](https://nexus-solana.streamlit.app)** ([Türkçe](https://nexus-solana.streamlit.app/?lang=tr)) ·
+**Demo video (2 min): [watch](docs/demo/nexus-demo.mp4)** ([Türkçe](docs/demo/nexus-demo-tr.mp4))
 
 <!-- TRACK-RECORD:START -->
 ### Track record (updated by the scout bot every 6 hours)
