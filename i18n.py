@@ -67,8 +67,8 @@ TR = {
     "LOW/ELEVATED": "DÜŞÜK/ORTA",
     "Within about 24 hours: collapsed (price or liquidity down 90% or more, delisted or no longer sellable), fell 50% or more, or still had no sell route.":
         "Yaklaşık 24 saat içinde: çöktü (fiyat ya da likidite %90+ düştü, listeden çıktı ya da artık satılamıyor), %50+ düştü ya da hâlâ satış rotası yok.",
-    "{c} collapsed, {f} fell 50%+, {s} still unsellable, {h} held; median price change {m}":
-        "{c} çöktü, {f} %50+ düştü, {s} hâlâ satılamıyor, {h} ayakta; medyan fiyat değişimi {m}",
+    "{c} collapsed, {f} fell 50%+, {s} still unsellable, {h} held; median price change of sellable tokens {m}":
+        "{c} çöktü, {f} %50+ düştü, {s} hâlâ satılamıyor, {h} ayakta; satılabilenlerde medyan fiyat değişimi {m}",
     "STUCK": "SATILAMIYOR",
     "still no sell route": "hâlâ satış rotası yok",
     "Flagged": "İşaret",
@@ -81,6 +81,9 @@ TR = {
     "HELD": "AYAKTA",
     "Prices and liquidity from CoinGecko, sell route from Jupiter, at scan time and again at follow-up. Raw data: docs/track/ in the repository.":
         "Fiyat ve likidite CoinGecko'dan, satış rotası Jupiter'den; tarama anında ve takipte ayrı ayrı alındı. Ham veri: depoda docs/track/.",
+    "Every call is committed to the public repository by the scout bot, with a timestamp, before its follow-up:":
+        "Her tahmin, takipten önce tarayıcı bot tarafından zaman damgasıyla herkese açık depoya kaydedilir:",
+    "snapshot history": "kayıt geçmişi",
     "no longer listed on CoinGecko": "artık CoinGecko'da listelenmiyor",
     "could be sold, now has no sell route": "satılabiliyordu, artık satış rotası yok",
     "price down less than 50%": "fiyat %50'den az düştü",
@@ -113,6 +116,7 @@ TR = {
     "Not enough evidence yet to judge this token.": "Bu tokeni değerlendirmek için henüz yeterli kanıt yok.",
     "No risk signals found in the checked indicators.": "Kontrol edilen göstergelerde risk sinyali bulunamadı.",
     "Rule-based writer": "Kural tabanlı yazıcı",
+    "Deterministic writer (no LLM)": "Deterministik yazıcı (LLM yok)",
     "Written by": "Yazan",
     "grounding check": "kanıt kontrolü",
     "points verified": "madde doğrulandı",

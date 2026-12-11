@@ -19,6 +19,20 @@ Built for the CoinGecko × Superteam *Long Tail* hackathon, **AI Agents** track.
 
 **Live app: [nexus-solana.streamlit.app](https://nexus-solana.streamlit.app)** ([Türkçe](https://nexus-solana.streamlit.app/?lang=tr))
 
+<!-- TRACK-RECORD:START -->
+### Track record (updated by the scout bot every 6 hours)
+
+Every scout run saves what NEXUS said about each token; about 24 hours later the bot checks the same
+tokens again on CoinGecko and Jupiter. Did the tokens it flagged really go bad?
+
+| NEXUS said | Tokens | Lost ≥50% or unsellable | Collapsed / fell / unsellable / held | Median price change (sellable) |
+|---|---|---|---|---|
+| HIGH or CRITICAL | 73 | **75%** | 16 / 14 / 25 / 18 | -67% |
+| LOW or ELEVATED | 30 | **37%** | 7 / 4 / 0 / 19 | -2% |
+
+103 tokens followed up, 29 waiting; tracking since 2026-12-07, last update 2026-12-11 10:02 UTC. Raw data: [docs/track](docs/track); every call is in the [bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) before its follow-up. A small sample: read it as a sign, not a statistic.
+<!-- TRACK-RECORD:END -->
+
 ![Radar: the scout's live screening queue](docs/radar.png)
 
 **Can you get out?** A token minutes old: Jupiter finds no sell route, so the
@@ -26,7 +40,7 @@ risk score puts "Cannot be sold" first, each factor tied to its finding id.
 
 ![Risk score and exit test on a new token](docs/exit-risk.png)
 
-BONK for contrast: under 0.4% lost selling $10,000, risk score 0.
+BONK for contrast: under 1% lost selling $10,000, risk score 0.
 
 ![BONK exit test](docs/exit-bonk.png)
 
@@ -88,8 +102,10 @@ Jupiter quote API ────────────────────�
   the card lists the factors with their F# ids, so the score is explainable.
 - **Memo agent** (`memo.py`): with `ANTHROPIC_API_KEY` set, Claude writes the
   memo from the ledger and findings, using structured output (a JSON schema)
-  so each point carries its citations. Without a key, a rule-based writer
-  produces the same structure.
+  so each point carries its citations. Without a key (the default, and what
+  the live app and the scout run), a deterministic writer builds the memo
+  from the ledger: no LLM, no invented facts, the same input always gives the
+  same memo, and every sentence still goes through the grounding verifier.
 - **Grounding verifier**: extracts every number from each memo point
   (`$1.31M`, `40.78%`, `1,015,168`, ...) and checks it against the values of
   the ids that point cites. Points that fail are removed and listed as
@@ -169,13 +185,13 @@ streamlit run app.py
 | Variable | Needed | What for |
 |---|---|---|
 | `COINGECKO_API_KEY` | yes | CoinGecko Pro API key (the hackathon Analyst key works) |
-| `ANTHROPIC_API_KEY` | no | Claude writes the memo; without it the rule-based writer does |
+| `ANTHROPIC_API_KEY` | no | Claude writes the memo; without it the deterministic writer does |
 | `SOLANA_RPC_URL` | no | your own RPC, enables the on-chain holder cross-check (default: public mainnet RPC) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | no | the scout also posts its brief to Telegram |
 
 The page is in English and Turkish: use the language switch at the top, or
 open it with `?lang=tr`. With a Claude key the memo is written in the chosen
-language; otherwise the rule-based memo is translated for display. Numbers
+language; otherwise the deterministic memo is translated for display. Numbers
 keep the ledger's format in both languages, so citations still match.
 
 Reports can be shared as links: `?mint=<token address>` opens that token's
