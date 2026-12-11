@@ -7,7 +7,7 @@ marked TODO before submitting (deadline 15 Dec, 23:59 UTC).
 
 - Live app: https://nexus-solana.streamlit.app (Turkish: https://nexus-solana.streamlit.app/?lang=tr)
 - Repo: https://github.com/se4filod2121-pixel/nexus-ai-agents
-- Demo video (≤ 3 min, public link): TODO
+- Demo video (≤ 3 min, public link): https://github.com/se4filod2121-pixel/nexus-ai-agents/blob/main/docs/demo/nexus-demo.mp4 (YouTube link to replace it when uploaded)
 
 ## One-line pitch
 
