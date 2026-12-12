@@ -74,10 +74,11 @@ in data? NEXUS is built around exactly that, and it can prove it.
 
 - **It checks its own calls, in public.** Every 6 hours the scout bot commits
   what NEXUS said about each new token; 24 hours later it checks them again.
-  Of the tokens flagged HIGH or CRITICAL, 75% lost half their value or could
-  not be sold; of the rest, 31% (118 tokens by 11 Dec; live numbers at the top of
-  the README, raw data in `docs/track/`, every call timestamped in the bot's
-  commit history before its follow-up).
+  As of 11 Dec (118 tokens followed up), of the tokens flagged HIGH or
+  CRITICAL, 75% lost half their value or could not be sold; of the rest, 31%.
+  The numbers move with every run: the live table at the top of the README is
+  the current one (raw data in `docs/track/`, every call timestamped in the
+  bot's commit history before its follow-up).
 - **It acts instead of trusting a price.** The Exit agent asks Jupiter to sell
   $100, $1,000 and $10,000 of the token. Most new pools have no sell route at
   all; NEXUS shows it before you buy.
@@ -105,7 +106,9 @@ in data? NEXUS is built around exactly that, and it can prove it.
 
 1. **Hook, track record.** The radar's track-record card: of the tokens NEXUS
    flagged HIGH or CRITICAL, 75% lost half their value or could not be sold
-   within a day; of the rest, 37%. Checked by a bot, in public.
+   within a day; of the rest, 37% (the numbers at recording time, 11 Dec; the
+   live table at the top of the README has the current ones). Checked by a
+   bot, in public.
 2. **Problem.** Many buyers lose money not on price but because they cannot
    get out. NEXUS checks a token before you buy it, with CoinGecko data
    checked against Solana.
