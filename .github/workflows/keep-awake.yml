@@ -2,19 +2,49 @@ name: Keep app awake
 
 # Streamlit Community Cloud puts an app to sleep when nobody has opened it for a
 # while, and the next visitor sees a "waking up" screen. This opens the live app
-# in a headless browser every 3 hours so it stays awake for anyone who clicks
+# in a headless browser about every 3 hours so it stays awake for anyone who clicks
 # the link.
 
 on:
   schedule:
-    - cron: "41 */3 * * *"
+    - cron: "41 * * * *"   # tried every hour; the "due" job keeps it to about every 3 hours
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  due:
+    # GitHub often skips scheduled runs, so the schedule fires every hour and
+    # this job lets one through only when the last successful run is more than
+    # 2 hours old. A manual run always goes ahead.
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A run where this job said "not due" also counts as successful, so look
+          # for the last run in which the ping job itself succeeded.
+          last=""
+          for id in $(gh run list -R "${{ github.repository }}" -w "${{ github.workflow }}" -s success -L 30 --json databaseId --jq '.[].databaseId'); do
+            if [ "$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "ping") | .conclusion')" = "success" ]; then
+              last=$(gh api "repos/${{ github.repository }}/actions/runs/$id" --jq .run_started_at); break
+            fi
+          done
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( 2 * 3600 )) ]; then
+            echo "Last successful run at $last: not due yet"; echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Due (last successful run: ${last:-none})"; echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   ping:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

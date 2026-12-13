@@ -14,7 +14,7 @@ name: Scout
 
 on:
   schedule:
-    - cron: "17 */6 * * *"   # every 6 hours, at :17
+    - cron: "17 * * * *"   # tried every hour; the "due" job keeps it to about every 6 hours
   workflow_dispatch:
     inputs:
       limit:
@@ -23,13 +23,43 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: scout
   cancel-in-progress: false
 
 jobs:
+  due:
+    # GitHub often skips scheduled runs, so the schedule fires every hour and
+    # this job lets one through only when the last successful run is more than
+    # 5 hours old. A manual run always goes ahead.
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A run where this job said "not due" also counts as successful, so look
+          # for the last run in which the scout job itself succeeded.
+          last=""
+          for id in $(gh run list -R "${{ github.repository }}" -w "${{ github.workflow }}" -s success -L 30 --json databaseId --jq '.[].databaseId'); do
+            if [ "$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "scout") | .conclusion')" = "success" ]; then
+              last=$(gh api "repos/${{ github.repository }}/actions/runs/$id" --jq .run_started_at); break
+            fi
+          done
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( 5 * 3600 )) ]; then
+            echo "Last successful run at $last: not due yet"; echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Due (last successful run: ${last:-none})"; echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   scout:
+    needs: due
+    if: needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
