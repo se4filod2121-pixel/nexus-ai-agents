@@ -28,10 +28,10 @@ tokens again on CoinGecko and Jupiter. Did the tokens it flagged really go bad?
 
 | NEXUS said | Tokens | Lost ≥50% or unsellable | Collapsed / fell / unsellable / held | Median price change (sellable) |
 |---|---|---|---|---|
-| HIGH or CRITICAL | 225 | **69%** | 38 / 36 / 81 / 70 | -48% |
-| LOW or ELEVATED | 77 | **32%** | 12 / 13 / 0 / 52 | -11% |
+| HIGH or CRITICAL | 236 | **69%** | 39 / 37 / 87 / 73 | -43% |
+| LOW or ELEVATED | 80 | **34%** | 12 / 15 / 0 / 53 | -12% |
 
-302 tokens followed up, 62 waiting; tracking since 2026-12-07, last update 2026-12-16 18:22 UTC. Raw data: [docs/track](docs/track); every call is in the [bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) before its follow-up. A small sample: read it as a sign, not a statistic.
+316 tokens followed up, 58 waiting; tracking since 2026-12-07, last update 2026-12-17 00:02 UTC. Raw data: [docs/track](docs/track); every call is in the [bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) before its follow-up. A small sample: read it as a sign, not a statistic.
 <!-- TRACK-RECORD:END -->
 
 ![Radar: the scout's live screening queue](docs/radar.png)
