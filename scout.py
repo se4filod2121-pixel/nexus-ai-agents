@@ -13,6 +13,7 @@ With TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID set, a short summary is also sent
 to Telegram.
 """
 import argparse
+from collections import Counter
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -102,6 +103,8 @@ def write_brief(results, started_at, source="new"):
         if memo.get("rejected_points"):
             lines.append(f"- _{len(memo['rejected_points'])} point(s) removed by the grounding check_")
         lines.append(f"\n_Memo by {memo.get('author')}_")
+        if memo.get("fallback_reason"):
+            lines.append(f"_Model memo unavailable: {memo['fallback_reason']}_")
     lines += ["", "---", "Data provided by CoinGecko (https://www.coingecko.com/en/api). Not investment advice."]
     return "\n".join(lines) + "\n"
 
@@ -135,6 +138,11 @@ def run_once(limit, out_dir, source="new", snapshot=False):
         verdict = (result.get("memo") or {}).get("verdict", "NOT_INVESTIGATED")
         counts[verdict] = counts.get(verdict, 0) + 1
     print(f"{len(results)} tokens investigated: {counts}. Brief: {path}")
+    memos = [r["memo"] for r in results if r.get("memo")]
+    print("Memo writers:", dict(Counter(m.get("author") for m in memos)))
+    reasons = Counter(m["fallback_reason"] for m in memos if m.get("fallback_reason"))
+    if reasons:
+        print("Memo fallbacks:", dict(reasons))
     if snapshot:
         from track import save_snapshot
         print(f"Snapshot for the track record: {save_snapshot(results, started_at, source)}")

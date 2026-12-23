@@ -244,6 +244,11 @@ def write_memo_with_rules(reports, context):
 
 # --- Grounding check -------------------------------------------------------
 
+def _short(message):
+    """First line of an API error message, trimmed (it never contains the key)."""
+    return (str(message or "").splitlines() or [""])[0][:200]
+
+
 def write_memo_with_gemini(reports, context, language="en"):
     """Ask Gemini for the memo. Returns (memo dict, error message or None)."""
     from google import genai
@@ -265,11 +270,11 @@ def write_memo_with_gemini(reports, context, language="en"):
             return None, "Gemini API rate limit reached; try again shortly."
         if error.code in (401, 403):
             return None, "Gemini API key was rejected."
-        return None, f"Gemini API error {error.code}."
+        return None, f"Gemini API error {error.code}: {_short(error.message)}"
     except errors.APIError as error:
-        return None, f"Gemini API error {error.code}."
-    except Exception:
-        return None, "Could not reach the Gemini API."
+        return None, f"Gemini API error {error.code}: {_short(error.message)}"
+    except Exception as error:
+        return None, f"Could not reach the Gemini API ({type(error).__name__})."
 
     text = response.text or ""
     try:
