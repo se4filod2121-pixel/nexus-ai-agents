@@ -140,6 +140,10 @@ def run_once(limit, out_dir, source="new", snapshot=False):
     print(f"{len(results)} tokens investigated: {counts}. Brief: {path}")
     memos = [r["memo"] for r in results if r.get("memo")]
     print("Memo writers:", dict(Counter(m.get("author") for m in memos)))
+    retried = [m for m in memos if m.get("model_attempts", 1) > 1]
+    if retried:
+        print(f"Model memos that needed retries: {len(retried)}, "
+              f"waiting {sum(m['model_wait_seconds'] for m in retried):.0f} s in all")
     reasons = Counter(m["fallback_reason"] for m in memos if m.get("fallback_reason"))
     if reasons:
         print("Memo fallbacks:", dict(reasons))

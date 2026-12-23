@@ -9,7 +9,10 @@ shown as rejected, so no unverified figure reaches the reader.
 """
 import json
 import os
+import random
 import re
+import threading
+import time
 
 import tracing
 from evidence import format_value
@@ -17,6 +20,14 @@ from risk import OTHER_WARNING_POINTS, WARNING_POINTS
 
 MODEL = "claude-opus-5-5"
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+# The scout writes memos in parallel threads; bursts hit the free tier's
+# per-minute limit (429) and "high demand" (503). At most this many Gemini
+# calls run at once, and 429/503 are retried after the delay the API asks for.
+GEMINI_CONCURRENCY = int(os.getenv("GEMINI_CONCURRENCY", "2"))
+GEMINI_RETRIES = 4          # attempts after the first
+GEMINI_MAX_WAIT = 90.0      # seconds of waiting per memo, at most
+_gemini_slots = threading.BoundedSemaphore(max(1, GEMINI_CONCURRENCY))
+_sleep = time.sleep
 
 VERDICTS = ["LOW_RISK_SIGNALS", "REVIEW_REQUIRED", "HIGH_RISK", "INSUFFICIENT_DATA"]
 
@@ -255,26 +266,34 @@ def write_memo_with_gemini(reports, context, language="en"):
     from google.genai import errors, types
 
     client = genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip())
-    try:
-        response = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=_memo_prompt(reports, context),
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT + LANGUAGE_NOTE.get(language, ""),
-                response_mime_type="application/json",
-                response_json_schema=MEMO_SCHEMA,
-            ),
-        )
-    except errors.ClientError as error:
-        if error.code == 429:
-            return None, "Gemini API rate limit reached; try again shortly."
-        if error.code in (401, 403):
-            return None, "Gemini API key was rejected."
-        return None, f"Gemini API error {error.code}: {_short(error.message)}"
-    except errors.APIError as error:
-        return None, f"Gemini API error {error.code}: {_short(error.message)}"
-    except Exception as error:
-        return None, f"Could not reach the Gemini API ({type(error).__name__})."
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM_PROMPT + LANGUAGE_NOTE.get(language, ""),
+        response_mime_type="application/json",
+        response_json_schema=MEMO_SCHEMA,
+    )
+    prompt = _memo_prompt(reports, context)
+    waited = 0.0
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            with _gemini_slots:
+                response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt, config=config)
+            break
+        except errors.APIError as error:
+            delay = _retry_delay(error, attempt)
+            if error.code in (429, 503) and attempt <= GEMINI_RETRIES and waited + delay <= GEMINI_MAX_WAIT:
+                _note_retry(error.code, delay)
+                _sleep(delay)
+                waited += delay
+                continue
+            if error.code == 429:
+                return None, "Gemini API rate limit reached; try again shortly."
+            if error.code in (401, 403):
+                return None, "Gemini API key was rejected."
+            return None, f"Gemini API error {error.code}: {_short(error.message)}"
+        except Exception as error:
+            return None, f"Could not reach the Gemini API ({type(error).__name__})."
 
     text = response.text or ""
     try:
@@ -285,7 +304,28 @@ def write_memo_with_gemini(reports, context, language="en"):
         return None, "Gemini returned a memo in an unexpected shape."
     memo["author"] = f"Gemini ({response.model_version or GEMINI_MODEL})"
     memo["language"] = language
+    memo["model_attempts"] = attempt
+    memo["model_wait_seconds"] = round(waited, 1)
     return memo, None
+
+
+def _retry_delay(error, attempt):
+    """Seconds to wait before retrying: the API's RetryInfo delay if it gave one,
+    else exponential backoff (2, 4, 8, 16 s) with jitter."""
+    try:
+        for detail in (error.details or {}).get("error", {}).get("details", []):
+            if str(detail.get("@type", "")).endswith("RetryInfo"):
+                return min(float(str(detail["retryDelay"]).rstrip("s")) + 0.5, 60.0)
+    except Exception:
+        pass
+    return 2 ** attempt + random.uniform(0, 1)
+
+
+def _note_retry(code, delay):
+    """Show each retry in the trace."""
+    if tracing.enabled():
+        import sentry_sdk
+        sentry_sdk.add_breadcrumb(category="gemini", message=f"retry after {code}", data={"delay_s": round(delay, 1)})
 
 
 _NUMBER = re.compile(r"(?<![A-Za-z0-9])(\$?)(\d[\d,]*(?:\.\d+)?)\s*([KMBT](?![a-z]))?\s*(%|x\b)?")
@@ -378,6 +418,9 @@ def write_memo(reports, language="en"):
                 memo["fallback_reason"] = error
                 span.set_attribute("nexus.memo.fallback_reason", error)
         span.set_attribute("nexus.memo.author", memo.get("author"))
+        if "model_attempts" in memo:
+            span.set_attribute("nexus.memo.model_attempts", memo["model_attempts"])
+            span.set_attribute("nexus.memo.model_wait_seconds", memo["model_wait_seconds"])
 
         with tracing.tool_span("verify_memo", agent_name="Memo",
                                description="Check every number in every memo point against the evidence it cites",
