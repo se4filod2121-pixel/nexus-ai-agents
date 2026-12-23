@@ -16,7 +16,7 @@ from evidence import format_value
 from risk import OTHER_WARNING_POINTS, WARNING_POINTS
 
 MODEL = "claude-opus-5-5"
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 VERDICTS = ["LOW_RISK_SIGNALS", "REVIEW_REQUIRED", "HIGH_RISK", "INSUFFICIENT_DATA"]
 
