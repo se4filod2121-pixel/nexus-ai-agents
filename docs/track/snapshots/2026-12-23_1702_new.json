@@ -1,0 +1,44 @@
+[
+ {
+  "mint": "L8GMd23TiFzCXk2CAuX1qKhiZtkLFpRiJDbDGAtpump",
+  "symbol": "ECOPACE",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:02:02+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 57,
+  "band": "HIGH",
+  "price_usd": 1.667918786e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": true,
+  "exit_loss_pct": 36.06527610000001
+ },
+ {
+  "mint": "2ySSJRWBucdP7yonubQaahNYPjaee2nJXtQTFvojShKs",
+  "symbol": "NI",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:02:02+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 67,
+  "band": "HIGH",
+  "price_usd": 1.740515318e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": false,
+  "exit_loss_pct": null
+ },
+ {
+  "mint": "5bnVd1Xr8k6srHZAkaSzZZv18Ejic2F5n1Jq7kPJpump",
+  "symbol": "GNB",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:02:02+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 67,
+  "band": "HIGH",
+  "price_usd": 1.649516018e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": false,
+  "exit_loss_pct": null
+ }
+]
