@@ -11,8 +11,11 @@ from memo import write_memo
 from nexus_engine import fetch_new_pools
 from pipeline import investigate
 import radar_view
+import tracing
 import wallet_view
 import ui
+
+tracing.init("app")  # no-op unless SENTRY_DSN is set
 
 st.set_page_config(
     page_title="NEXUS | Grounded due diligence for Solana tokens",

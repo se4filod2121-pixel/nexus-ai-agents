@@ -1,3 +1,4 @@
+import json
 """Run with: python -m pytest  (no network, no API key needed)."""
 import sys
 import types
@@ -264,6 +265,7 @@ def test_verifier_rejects_made_up_numbers_and_unknown_ids():
 
 def test_rule_based_memo_is_fully_grounded(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     reports = ManagerAgent().investigate({
         "mint": "M",
         "token": {"price_usd": "0.5", "market_cap_usd": "5000000", "volume_usd": {"h24": "250000"}, "decimals": 6},
@@ -538,3 +540,105 @@ def test_track_median_price_change_skips_unsellable_tokens():
     rows = [{"outcome": "STUCK", "price_change_pct": 0.0}, {"outcome": "STUCK", "price_change_pct": 0.0},
             {"outcome": "FELL", "price_change_pct": -70.0}]
     assert track._group(rows)["median_price_change_pct"] == -70.0
+
+
+def _memo_reports():
+    return ManagerAgent().investigate({
+        "mint": "M",
+        "token": {"price_usd": "0.5", "market_cap_usd": "5000000", "volume_usd": {"h24": "250000"}, "decimals": 6},
+        "pools": [pool("p1", 2_000_000, 40_000, 200_000)],
+        "mint_info": {"ok": True, "mint_authority": "A", "decimals": 6},
+    })
+
+
+class _FakeGemini:
+    """Stands in for google.genai.Client; returns a memo with one made-up number."""
+    def __init__(self, text):
+        self.text = text
+        self.models = self
+
+    def generate_content(self, model, contents, config):
+        assert config.response_mime_type == "application/json"
+        return types.SimpleNamespace(text=self.text, model_version="gemini-test")
+
+
+def test_gemini_memo_is_verified_and_made_up_numbers_rejected(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    reports = _memo_reports()
+    context = build_context(reports)
+    price = next(e for e in context["evidence"] if e["label"] == "Price (USD)")
+    answer = json.dumps({
+        "verdict": "REVIEW_REQUIRED", "headline": "Check the authority.",
+        "points": [
+            {"text": f"Price is {price['display']}.", "citations": [price["id"]]},
+            {"text": "Liquidity is $9.99M.", "citations": [price["id"]]},
+        ],
+    })
+    from google import genai
+    monkeypatch.setattr(genai, "Client", lambda api_key: _FakeGemini(answer))
+    memo = write_memo(reports)
+    assert memo["author"] == "Gemini (gemini-test)"
+    assert len(memo["points"]) == 1
+    assert "$9.99M" in memo["rejected_points"][0]["problems"][0]
+    assert memo["grounding_score"] == 50.0
+
+
+def test_gemini_bad_json_falls_back_to_rules(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    from google import genai
+    monkeypatch.setattr(genai, "Client", lambda api_key: _FakeGemini("not json"))
+    memo = write_memo(_memo_reports())
+    assert memo["author"] == "Deterministic writer (no LLM)"
+    assert "not valid JSON" in memo["fallback_reason"]
+
+
+def test_tracing_is_off_without_dsn(monkeypatch):
+    import tracing
+    monkeypatch.delenv("SENTRY_DSN", raising=False)
+    monkeypatch.setattr(tracing, "_enabled", False)
+    assert tracing.init("test") is False
+    with tracing.agent_span("X") as span:
+        span.set_attribute("a", 1)  # no-op, no error
+
+
+def test_traces_show_agents_tools_and_rejected_points(monkeypatch):
+    """With a DSN, one investigation is one trace: agents, fetches, memo, verifier."""
+    import sentry_sdk
+    import tracing
+    import pipeline
+
+    sent = []
+
+    class Capture(sentry_sdk.transport.Transport):
+        def capture_envelope(self, envelope):
+            sent.append(envelope)
+
+    monkeypatch.setenv("SENTRY_DSN", "https://key@o0.ingest.sentry.io/0")
+    monkeypatch.setattr(tracing, "_enabled", False)
+    original_init = sentry_sdk.init
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: original_init(transport=Capture, **kw))
+    assert tracing.init("test")
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(pipeline, "fetch_token_data", lambda mint: {
+        "ok": True, "token": {"price_usd": "0.5", "decimals": 6}, "pools": [pool("p1", 2_000_000, 40_000, 200_000)]})
+    monkeypatch.setattr(pipeline, "verify_pool_membership", lambda mint, pools: pools)
+    monkeypatch.setattr(pipeline, "fetch_solana_mint_info", lambda mint: {"ok": False})
+    for name in ("fetch_exit_quotes", "fetch_price_history",
+                 "fetch_token_info", "fetch_top_holders", "fetch_largest_accounts"):
+        monkeypatch.setattr(pipeline, name, lambda *a, **k: None)
+    try:
+        assert pipeline.investigate("M")["ok"]
+        sentry_sdk.flush()
+    finally:
+        sentry_sdk.get_client().close()
+        monkeypatch.setattr(tracing, "_enabled", False)
+
+    payload = b"".join(item.get_bytes() for env in sent for item in env.items).decode()
+    for name in ("invoke_agent NEXUS", "invoke_agent Skeptic", "invoke_agent Memo",
+                 "execute_tool coingecko_token_data", "execute_tool verify_memo",
+                 "nexus.memo.grounding_score"):
+        assert name in payload, name

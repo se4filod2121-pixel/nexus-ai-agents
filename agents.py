@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 import risk
+import tracing
 from evidence import EvidenceLedger, format_value
 
 CG_TOKEN = "CoinGecko GET /onchain/networks/solana/tokens/{address}"
@@ -710,18 +711,29 @@ class ManagerAgent:
         ledger = data.setdefault("ledger", EvidenceLedger())
         reports = {}
 
-        reports["research"] = self.research.run(data)
-        reports["liquidity"] = self.liquidity.run(data)
-        reports["security"] = self.security.run(data)
-        reports["holders"] = self.holders.run(data)
-        reports["exit"] = self.exit.run(data)
+        def step(name, key, run):
+            with tracing.agent_span(name) as span:
+                reports[key] = run()
+                report = reports[key] if isinstance(reports[key], dict) else {}
+                for field in ("status", "assessment", "level", "score"):
+                    if isinstance(report.get(field), (str, int, float)):
+                        span.set_attribute(f"nexus.{key}.{field}", report[field])
+                if key == "skeptic":
+                    span.set_attribute("nexus.skeptic.warnings", len(report.get("warnings", [])))
+                    span.set_attribute("nexus.skeptic.gaps", len(report.get("evidence_gaps", [])))
+
+        step("Research", "research", lambda: self.research.run(data))
+        step("Liquidity", "liquidity", lambda: self.liquidity.run(data))
+        step("Security", "security", lambda: self.security.run(data))
+        step("Holders", "holders", lambda: self.holders.run(data))
+        step("Exit", "exit", lambda: self.exit.run(data))
 
         # Skeptic independently challenges the specialist reports and
         # cross-checks CoinGecko against the chain.
-        reports["skeptic"] = self.skeptic.run(reports, data)
+        step("Skeptic", "skeptic", lambda: self.skeptic.run(reports, data))
 
         # Auditor records which reports were reviewed.
-        reports["auditor"] = self.auditor.run(reports, ledger)
+        step("Auditor", "auditor", lambda: self.auditor.run(reports, ledger))
 
         # Risk score: points for each warning and gap, so it is fully explained.
         reports["risk"] = risk.score(reports["skeptic"])

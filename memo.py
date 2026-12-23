@@ -1,7 +1,8 @@
 """Memo Agent: turns the agents' reports into a short due-diligence memo.
 
-With ANTHROPIC_API_KEY set, Claude writes the memo; without it, a rule-based
-writer produces the same structure. Either way every point must cite evidence
+With ANTHROPIC_API_KEY set, Claude writes the memo; with GEMINI_API_KEY set
+(and no Claude key), Gemini writes it; with neither, a rule-based writer
+produces the same structure. Either way every point must cite evidence
 ids (E#) or findings (F#), and verify_memo() then checks each number in each
 point against what it cites. Points that do not check out are removed and
 shown as rejected, so no unverified figure reaches the reader.
@@ -10,10 +11,12 @@ import json
 import os
 import re
 
+import tracing
 from evidence import format_value
 from risk import OTHER_WARNING_POINTS, WARNING_POINTS
 
 MODEL = "claude-opus-5-5"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 VERDICTS = ["LOW_RISK_SIGNALS", "REVIEW_REQUIRED", "HIGH_RISK", "INSUFFICIENT_DATA"]
 
@@ -93,18 +96,22 @@ LANGUAGE_NOTE = {
 }
 
 
-def write_memo_with_claude(reports, context, language="en"):
-    """Ask Claude for the memo. Returns (memo dict, error message or None)."""
-    import anthropic
-
-    client = anthropic.Anthropic()
+def _memo_prompt(reports, context):
     token = reports.get("research", {}).get("findings", {})
-    prompt = (
+    return (
         f"Token: {token.get('name')} ({token.get('symbol')}), Solana mint {token.get('address')}\n"
         f"Skeptic status: {reports.get('skeptic', {}).get('status')}\n"
         f"Security assessment: {reports.get('security', {}).get('assessment')}\n\n"
         f"Evidence ledger and findings (JSON):\n{json.dumps(context, indent=1)}"
     )
+
+
+def write_memo_with_claude(reports, context, language="en"):
+    """Ask Claude for the memo. Returns (memo dict, error message or None)."""
+    import anthropic
+
+    client = anthropic.Anthropic()
+    prompt = _memo_prompt(reports, context)
     try:
         response = client.beta.messages.create(
             model=MODEL,
@@ -237,6 +244,45 @@ def write_memo_with_rules(reports, context):
 
 # --- Grounding check -------------------------------------------------------
 
+def write_memo_with_gemini(reports, context, language="en"):
+    """Ask Gemini for the memo. Returns (memo dict, error message or None)."""
+    from google import genai
+    from google.genai import errors, types
+
+    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip())
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=_memo_prompt(reports, context),
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT + LANGUAGE_NOTE.get(language, ""),
+                response_mime_type="application/json",
+                response_json_schema=MEMO_SCHEMA,
+            ),
+        )
+    except errors.ClientError as error:
+        if error.code == 429:
+            return None, "Gemini API rate limit reached; try again shortly."
+        if error.code in (401, 403):
+            return None, "Gemini API key was rejected."
+        return None, f"Gemini API error {error.code}."
+    except errors.APIError as error:
+        return None, f"Gemini API error {error.code}."
+    except Exception:
+        return None, "Could not reach the Gemini API."
+
+    text = response.text or ""
+    try:
+        memo = json.loads(text)
+    except json.JSONDecodeError:
+        return None, "Gemini returned a memo that is not valid JSON."
+    if not isinstance(memo, dict):
+        return None, "Gemini returned a memo in an unexpected shape."
+    memo["author"] = f"Gemini ({response.model_version or GEMINI_MODEL})"
+    memo["language"] = language
+    return memo, None
+
+
 _NUMBER = re.compile(r"(?<![A-Za-z0-9])(\$?)(\d[\d,]*(?:\.\d+)?)\s*([KMBT](?![a-z]))?\s*(%|x\b)?")
 _SCALE = {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
 
@@ -305,21 +351,46 @@ def verify_memo(memo, context):
 
 
 def write_memo(reports, language="en"):
-    """Write and verify the memo. Uses Claude when ANTHROPIC_API_KEY is set.
+    """Write and verify the memo.
 
-    language: "en" or "tr". Claude writes in that language; the rule-based
+    Claude writes it when ANTHROPIC_API_KEY is set, otherwise Gemini when
+    GEMINI_API_KEY is set, otherwise the rule-based writer.
+    language: "en" or "tr". The models write in that language; the rule-based
     writer always writes English, which the app translates for display. The
     memo's "language" field says which one it is.
     """
     context = build_context(reports)
-    error = None
-    memo = None
-    if os.getenv("ANTHROPIC_API_KEY", "").strip():
-        memo, error = write_memo_with_claude(reports, context, language)
-    if memo is None:
-        memo = write_memo_with_rules(reports, context)
-        if error:
-            memo["fallback_reason"] = error
-    checked = verify_memo(memo, context)
+    with tracing.agent_span("Memo", **{"nexus.memo.language": language}) as span:
+        error = None
+        memo = None
+        if os.getenv("ANTHROPIC_API_KEY", "").strip():
+            memo, error = write_memo_with_claude(reports, context, language)
+        elif os.getenv("GEMINI_API_KEY", "").strip():
+            memo, error = write_memo_with_gemini(reports, context, language)
+        if memo is None:
+            memo = write_memo_with_rules(reports, context)
+            if error:
+                memo["fallback_reason"] = error
+                span.set_attribute("nexus.memo.fallback_reason", error)
+        span.set_attribute("nexus.memo.author", memo.get("author"))
+
+        with tracing.tool_span("verify_memo", agent_name="Memo",
+                               description="Check every number in every memo point against the evidence it cites",
+                               arguments={"points": len(memo.get("points", []))}) as check:
+            checked = verify_memo(memo, context)
+            rejected = checked["rejected_points"]
+            check.set_attribute("nexus.memo.grounding_score", checked["grounding_score"]
+                                if checked["grounding_score"] is not None else -1)
+            check.set_attribute("nexus.memo.points_kept", len(checked["points"]))
+            check.set_attribute("nexus.memo.points_rejected", len(rejected))
+            if rejected:
+                check.set_attribute("nexus.memo.rejected", [
+                    {"text": p.get("text"), "citations": p.get("citations"), "problems": p["problems"]}
+                    for p in rejected
+                ])
+            check.set_attribute("gen_ai.tool.call.result",
+                                f"{len(checked['points'])} kept, {len(rejected)} rejected")
+        span.set_attribute("nexus.memo.grounding_score", checked["grounding_score"]
+                           if checked["grounding_score"] is not None else -1)
     checked["context"] = context
     return checked
