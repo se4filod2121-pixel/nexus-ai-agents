@@ -149,6 +149,9 @@ def main():
         load_dotenv()
     except ImportError:
         pass
+    import tracing
+    if tracing.init("scout"):
+        print("Sentry tracing is on.")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--limit", type=int, default=10, help="tokens to investigate (default 10)")
     parser.add_argument("--out", default="briefs", help="folder for the briefs (default briefs/)")

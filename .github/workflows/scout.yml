@@ -65,6 +65,8 @@ jobs:
     env:
       COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
