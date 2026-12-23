@@ -1,0 +1,44 @@
+[
+ {
+  "mint": "DqMGyk5DXePd17GhHWqi98R7jbhR6C4bKYwXk5ZEpump",
+  "symbol": "STENKS",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:00:16+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 67,
+  "band": "HIGH",
+  "price_usd": 1.68565163e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": false,
+  "exit_loss_pct": null
+ },
+ {
+  "mint": "8UCyzpuhJDuzPDk2qpsnkmCcuNx6CZKpMDobN4icpump",
+  "symbol": "\u23f8\ufe0f",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:00:16+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 57,
+  "band": "HIGH",
+  "price_usd": 4.034387617e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": true,
+  "exit_loss_pct": 27.3039532
+ },
+ {
+  "mint": "DvWGEPRLa8b1jK4NGiQT9n3nJgUm91DXKyAZKoK8pump",
+  "symbol": "Koop",
+  "source": "new",
+  "scanned_at": "2026-12-23T17:00:16+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 57,
+  "band": "HIGH",
+  "price_usd": 4.653995243e-06,
+  "reserve_usd": null,
+  "decimals": 6,
+  "sellable": true,
+  "exit_loss_pct": 26.26491919999999
+ }
+]

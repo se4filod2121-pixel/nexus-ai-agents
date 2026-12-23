@@ -1,0 +1,44 @@
+[
+ {
+  "mint": "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",
+  "symbol": "ZEC",
+  "source": "trending",
+  "scanned_at": "2026-12-23T17:00:20+00:00",
+  "verdict": "HIGH_RISK",
+  "score": 25,
+  "band": "ELEVATED",
+  "price_usd": 695.4820778769,
+  "reserve_usd": 8060176.629422846,
+  "decimals": 8,
+  "sellable": true,
+  "exit_loss_pct": 0.16721610000000053
+ },
+ {
+  "mint": "F1GWmp725bKSEuMkc2sqiMyrzR3WqdbsGsmYoR1mpump",
+  "symbol": "Qavvi",
+  "source": "trending",
+  "scanned_at": "2026-12-23T17:00:20+00:00",
+  "verdict": "REVIEW_REQUIRED",
+  "score": 10,
+  "band": "LOW",
+  "price_usd": 0.0007090917542,
+  "reserve_usd": 40745.545582214705,
+  "decimals": 6,
+  "sellable": true,
+  "exit_loss_pct": 4.3648838999999935
+ },
+ {
+  "mint": "9Dhqtqn6CbMobNBcEZVDD6MUNJjsxdx4RNrtKWAUSoLC",
+  "symbol": "SOLC",
+  "source": "trending",
+  "scanned_at": "2026-12-23T17:00:20+00:00",
+  "verdict": "INSUFFICIENT_DATA",
+  "score": 3,
+  "band": "LOW",
+  "price_usd": 0.001936764445,
+  "reserve_usd": 177886.5339342203,
+  "decimals": 6,
+  "sellable": true,
+  "exit_loss_pct": 2.0443266000000015
+ }
+]
