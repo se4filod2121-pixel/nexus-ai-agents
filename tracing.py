@@ -32,7 +32,8 @@ def init(component="app"):
     global _enabled
     if _enabled:
         return True
-    dsn = os.getenv("SENTRY_DSN", "").strip()
+    # Values pasted with quotes (as in secrets.toml) still work.
+    dsn = os.getenv("SENTRY_DSN", "").strip().strip('"').strip("'").strip()
     if not dsn:
         return False
     try:
@@ -51,6 +52,19 @@ def init(component="app"):
     except Exception:  # integration missing in this SDK version: agent spans still work
         pass
 
+    if not dsn.startswith(("https://", "http://")):
+        print("SENTRY_DSN does not look like a Sentry DSN (it should start with https://); tracing is off.")
+        return False
+    try:
+        _start(sentry_sdk, dsn, integrations, component)
+    except Exception as error:  # a bad DSN must never stop the app or the scout
+        print(f"Sentry could not start ({type(error).__name__}); tracing is off.")
+        return False
+    _enabled = True
+    return True
+
+
+def _start(sentry_sdk, dsn, integrations, component):
     sentry_sdk.init(
         dsn=dsn,
         # Every run is traced: the app and the scout make a few dozen runs a day.
@@ -62,8 +76,6 @@ def init(component="app"):
         _experiments={"agent_setup_complete": True},
     )
     sentry_sdk.set_tag("component", component)
-    _enabled = True
-    return True
 
 
 class _NoSpan:

@@ -642,3 +642,24 @@ def test_traces_show_agents_tools_and_rejected_points(monkeypatch):
                  "execute_tool coingecko_token_data", "execute_tool verify_memo",
                  "nexus.memo.grounding_score"):
         assert name in payload, name
+
+
+def test_bad_dsn_turns_tracing_off_instead_of_crashing(monkeypatch, capsys):
+    import tracing
+    monkeypatch.setattr(tracing, "_enabled", False)
+    for value in ("not-a-dsn", "https://bad dsn"):
+        monkeypatch.setenv("SENTRY_DSN", value)
+        assert tracing.init("test") is False
+    assert "tracing is off" in capsys.readouterr().out
+
+
+def test_quoted_dsn_is_accepted(monkeypatch):
+    import sentry_sdk
+    import tracing
+    monkeypatch.setattr(tracing, "_enabled", False)
+    seen = {}
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: seen.update(kw))
+    monkeypatch.setenv("SENTRY_DSN", '"https://key@o0.ingest.de.sentry.io/1"')
+    assert tracing.init("test")
+    assert seen["dsn"] == "https://key@o0.ingest.de.sentry.io/1"
+    monkeypatch.setattr(tracing, "_enabled", False)
