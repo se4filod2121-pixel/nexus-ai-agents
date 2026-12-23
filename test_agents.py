@@ -663,3 +663,69 @@ def test_quoted_dsn_is_accepted(monkeypatch):
     assert tracing.init("test")
     assert seen["dsn"] == "https://key@o0.ingest.de.sentry.io/1"
     monkeypatch.setattr(tracing, "_enabled", False)
+
+
+class _FlakyGemini:
+    """Fails with the given API errors first, then answers."""
+    def __init__(self, failures, text):
+        self.failures = list(failures)
+        self.text = text
+        self.calls = 0
+        self.models = self
+
+    def generate_content(self, model, contents, config):
+        self.calls += 1
+        if self.failures:
+            raise self.failures.pop(0)
+        return types.SimpleNamespace(text=self.text, model_version="gemini-test")
+
+
+def _gemini_error(code, retry_delay=None):
+    from google.genai import errors
+    body = {"error": {"code": code, "message": "busy", "status": "X", "details": []}}
+    if retry_delay:
+        body["error"]["details"].append({"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay})
+    cls = errors.ClientError if code < 500 else errors.ServerError
+    return cls(code, body)
+
+
+def test_gemini_retries_rate_limits_with_the_api_delay(monkeypatch):
+    import memo as memo_module
+    from google import genai
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    waits = []
+    monkeypatch.setattr(memo_module, "_sleep", waits.append)
+    answer = json.dumps({"verdict": "REVIEW_REQUIRED", "headline": "h", "points": []})
+    fake = _FlakyGemini([_gemini_error(429, "7s"), _gemini_error(503)], answer)
+    monkeypatch.setattr(genai, "Client", lambda api_key: fake)
+    memo = write_memo(_memo_reports())
+    assert memo["author"] == "Gemini (gemini-test)"
+    assert fake.calls == 3 and memo["model_attempts"] == 3
+    assert waits[0] == 7.5 and 4 <= waits[1] < 5
+
+
+def test_gemini_gives_up_after_the_retries(monkeypatch):
+    import memo as memo_module
+    from google import genai
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(memo_module, "_sleep", lambda s: None)
+    fake = _FlakyGemini([_gemini_error(429)] * 10, "{}")
+    monkeypatch.setattr(genai, "Client", lambda api_key: fake)
+    memo = write_memo(_memo_reports())
+    assert memo["author"] == "Deterministic writer (no LLM)"
+    assert "rate limit" in memo["fallback_reason"]
+    assert fake.calls == 1 + memo_module.GEMINI_RETRIES
+
+
+def test_gemini_does_not_retry_a_bad_request(monkeypatch):
+    import memo as memo_module
+    from google import genai
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(memo_module, "_sleep", lambda s: None)
+    fake = _FlakyGemini([_gemini_error(404)], "{}")
+    monkeypatch.setattr(genai, "Client", lambda api_key: fake)
+    memo = write_memo(_memo_reports())
+    assert fake.calls == 1 and "404" in memo["fallback_reason"]
