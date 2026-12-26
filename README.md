@@ -31,7 +31,7 @@ tokens again on CoinGecko and Jupiter. Did the tokens it flagged really go bad?
 | HIGH or CRITICAL | 721 | **73%** | 110 / 125 / 291 / 195 | -54% |
 | LOW or ELEVATED | 153 | **42%** | 31 / 33 / 0 / 89 | -18% |
 
-874 tokens followed up, 28 waiting; tracking since 2026-12-07, last update 2026-12-25 22:51 UTC. Raw data: [docs/track](docs/track); every call is in the [bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) before its follow-up. A small sample: read it as a sign, not a statistic.
+874 tokens followed up, 40 waiting; tracking since 2026-12-07, last update 2026-12-26 09:53 UTC. Raw data: [docs/track](docs/track); every call is in the [bot's commit history](https://github.com/se4filod2121-pixel/nexus-ai-agents/commits/main/docs/track/snapshots) before its follow-up. A small sample: read it as a sign, not a statistic.
 <!-- TRACK-RECORD:END -->
 
 ![Radar: the scout's live screening queue](docs/radar.png)
